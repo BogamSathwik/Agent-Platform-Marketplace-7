@@ -1,0 +1,54 @@
+[
+  {
+    "id": 1,
+    "clientId": "CLI-1001",
+    "companyName": "Apex Global Logistics",
+    "contactEmail": "contact@apexlogistics.com",
+    "passwordHash": "$2b$10$wT/pI16h0Y89k.xNn/8D5.sN6uJc20d7Yf5iYhH3w9jX4y0C0A9d2",
+    "plainPassword": "client123",
+    "industry": "Supply Chain & Logistics",
+    "requestedAgents": [
+      1,
+      29,
+      30,
+      2
+    ],
+    "createdAt": "2026-02-18T10:00:00.000Z",
+    "interestLog": [
+      {
+        "agentId": 30,
+        "agentName": "Automated Invoice Processor",
+        "requestedAt": "2026-10-15T11:27:03.642Z"
+      },
+      {
+        "agentId": 2,
+        "agentName": "SELENIUM QA AGENT",
+        "requestedAt": "2026-10-15T11:56:47.576Z"
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "clientId": "CLI-1002",
+    "companyName": "FinServe Capital Partners",
+    "contactEmail": "client@finserve.com",
+    "passwordHash": "$2b$10$wT/pI16h0Y89k.xNn/8D5.sN6uJc20d7Yf5iYhH3w9jX4y0C0A9d2",
+    "plainPassword": "client123",
+    "industry": "Finance & Banking",
+    "requestedAgents": [
+      31
+    ],
+    "createdAt": "2026-03-05T12:30:00.000Z"
+  },
+  {
+    "id": 3,
+    "clientId": "CLI-1003",
+    "companyName": "Starlight Retail Brands",
+    "contactEmail": "ops@starlightretail.com",
+    "passwordHash": "$2b$10$wT/pI16h0Y89k.xNn/8D5.sN6uJc20d7Yf5iYhH3w9jX4y0C0A9d2",
+    "plainPassword": "client123",
+    "industry": "E-commerce & Retail",
+    "requestedAgents": [],
+    "createdAt": "2026-04-12T15:45:00.000Z"
+  }
+]

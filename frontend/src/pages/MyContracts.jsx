@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Clock, CheckCircle, BrainCircuit, Layout, UserCircle, Package, Plus, FileText, BarChart3 } from 'lucide-react'
+import { Clock, CheckCircle, BrainCircuit, Layout, UserCircle, Package, Plus, FileText, BarChart3, BookOpen, Sparkles, Target, Edit3, Zap } from 'lucide-react'
 import API_BASE_URL from '../config/api'
 
 const MyContracts = () => {
@@ -20,6 +20,172 @@ const MyContracts = () => {
     const [usageLogs, setUsageLogs] = useState([])
     const [loadingUsage, setLoadingUsage] = useState(false)
     const [agentUrlInput, setAgentUrlInput] = useState('')
+    const [useCasesModal, setUseCasesModal] = useState(null)
+    const [editingUseCases, setEditingUseCases] = useState('')
+    const [isEditingUseCases, setIsEditingUseCases] = useState(false)
+    const [savingUseCases, setSavingUseCases] = useState(false)
+
+    const openUseCasesModal = (contract) => {
+        setUseCasesModal(contract)
+        setEditingUseCases(contract.use_cases || '')
+        setIsEditingUseCases(false)
+    }
+
+    const handleSaveUseCases = async () => {
+        if (!useCasesModal) return
+        setSavingUseCases(true)
+        try {
+            const token = localStorage.getItem('token')
+            const res = await fetch(`${API_BASE_URL}/api/user/contracts/${useCasesModal._id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ use_cases: editingUseCases })
+            })
+            if (res.ok) {
+                alert('Use cases saved successfully!')
+                setUseCasesModal(prev => ({ ...prev, use_cases: editingUseCases }))
+                setIsEditingUseCases(false)
+                fetchMyContracts()
+            } else {
+                alert('Failed to save use cases')
+            }
+        } catch (err) {
+            console.error('Save use cases error:', err)
+            alert('An error occurred while saving use cases.')
+        } finally {
+            setSavingUseCases(false)
+        }
+    }
+
+    const getAgentPresetUseCases = (targetName = '', targetType = 'AGENT') => {
+        const name = (targetName || '').toLowerCase()
+
+        if (name.includes('scrap') || name.includes('crawler') || name.includes('extractor')) {
+            return [
+                {
+                    title: 'Automated Competitor & Price Scraping',
+                    icon: '🛒',
+                    category: 'Market Intelligence',
+                    description: 'Extract catalog pricing, discounts, and inventory availability across multiple e-commerce or competitor websites automatically.',
+                    inputs: 'Target website URLs, CSS/XPath selectors, frequency (e.g. daily/hourly)',
+                    outputs: 'Structured JSON/CSV datasets, database webhooks, price-drop alert emails',
+                    benefit: 'Eliminates 95% of manual copy-pasting and ensures real-time pricing strategy updates.'
+                },
+                {
+                    title: 'B2B Lead Generation & Directory Extraction',
+                    icon: '🎯',
+                    category: 'Sales & Growth',
+                    description: 'Crawl business registries and directory listings to harvest contact emails, phone numbers, and company profiles.',
+                    inputs: 'Directory search query, location filters, target industry keywords',
+                    outputs: 'Cleaned lead lists, direct export to CRM (Salesforce / Hubspot / MySQL)',
+                    benefit: 'Accelerates outbound pipeline creation with verified company contact info.'
+                },
+                {
+                    title: 'Real-Time News & Regulatory Compliance Monitoring',
+                    icon: '📰',
+                    category: 'Risk & Legal',
+                    description: 'Monitor regulatory portals, press releases, and news portals for keyword triggers and policy changes.',
+                    inputs: 'Regulatory portal links, risk keyword lists (e.g., sanction, compliance, audit)',
+                    outputs: 'Daily summary digest, high-priority Slack/Email alert triggers',
+                    benefit: 'Keeps legal and risk teams updated ahead of compliance deadlines.'
+                },
+                {
+                    title: 'System Integration & Scheduled Webhooks',
+                    icon: '⚡',
+                    category: 'DevOps & Data Sync',
+                    description: 'Automatically pipe scraped web payload data into downstream backend APIs or automated databases.',
+                    inputs: 'Scraper Runner WebSocket connection or Webhook Endpoint URL',
+                    outputs: 'Instant JSON payload dispatch into AIA_AGENT_USAGE and DB tables',
+                    benefit: 'Seamless end-to-end data pipeline automation.'
+                }
+            ]
+        }
+
+        if (name.includes('compa') || name.includes('compar') || name.includes('benchmark')) {
+            return [
+                {
+                    title: 'Automated Feature Parity & Spec Comparison',
+                    icon: '📊',
+                    category: 'Product & Strategy',
+                    description: 'Compare product offerings, technical specifications, and tier limits against competing solutions.',
+                    inputs: 'Product matrix criteria, competitor product URLs, target feature lists',
+                    outputs: 'Interactive feature comparison grid, side-by-side gap report',
+                    benefit: 'Highlights key competitive advantages and gaps instantly.'
+                },
+                {
+                    title: 'Market Pricing & ROI Benchmarking',
+                    icon: '💰',
+                    category: 'Finance & Sales',
+                    description: 'Calculate unit economics, ROI comparisons, and total cost of ownership across competing options.',
+                    inputs: 'Usage volume, licensing cost model, implementation hours',
+                    outputs: 'ROI breakdown chart, client proposal comparison sheet',
+                    benefit: 'Accelerates deal closing with empirical ROI proof.'
+                },
+                {
+                    title: 'Vendor Evaluation & Quality Assessment',
+                    icon: '🏆',
+                    category: 'Procurement',
+                    description: 'Evaluate vendor capabilities, SLAs, and performance metrics for enterprise purchasing.',
+                    inputs: 'Vendor proposal specs, required compliance criteria',
+                    outputs: 'Scored vendor matrix and recommendation summary',
+                    benefit: 'Reduces vendor evaluation cycle time from weeks to hours.'
+                }
+            ]
+        }
+
+        if (name.includes('artifact') || name.includes('verification') || name.includes('audit')) {
+            return [
+                {
+                    title: 'Automated Code & Document Compliance Check',
+                    icon: '🔍',
+                    category: 'Quality Assurance',
+                    description: 'Verify project deliverables against Business Requirements (BR) and Technical Requirements (TR).',
+                    inputs: 'Uploaded document artifacts (PDF/DOCX/TXT), target quality rules',
+                    outputs: 'Verification pass/fail score, missing requirement alert report',
+                    benefit: 'Ensures zero requirement drift prior to client delivery.'
+                },
+                {
+                    title: 'Automated Test & Build Log Verification',
+                    icon: '🛡️',
+                    category: 'Software Architecture',
+                    description: 'Inspect build outputs, test coverage results, and dependency manifests for vulnerabilities.',
+                    inputs: 'Build artifact outputs, test result JSON/XML',
+                    outputs: 'Audit certificate, discrepancy breakdown',
+                    benefit: 'Guarantees production readiness and security compliance.'
+                }
+            ]
+        }
+
+        return [
+            {
+                title: 'Automated Workflow & Task Execution',
+                icon: '🚀',
+                category: 'Operations',
+                description: 'Automate high-frequency repetitive tasks with intelligent triggers and autonomous decision logic.',
+                inputs: 'Task parameters, user input triggers, scheduled intervals',
+                outputs: 'Completed task logs, database records, notification triggers',
+                benefit: 'Saves 80%+ operational effort with zero human error.'
+            },
+            {
+                title: 'Real-Time Telemetry & Data Processing',
+                icon: '📈',
+                category: 'Analytics',
+                description: 'Ingest user interactions or machine events and produce structured operational metrics.',
+                inputs: 'API endpoints, telemetry script tags, WebSocket streams',
+                outputs: 'Daily execution dashboards, user active metrics, performance logs',
+                benefit: 'Provides complete visibility into application and agent performance.'
+            },
+            {
+                title: 'Enterprise Integration & Webhook Automation',
+                icon: '🔗',
+                category: 'System Integration',
+                description: 'Bridge custom frontend applications with specialized backend microservices and AI agent models.',
+                inputs: 'Configured Webhook URL, authentication bearer tokens',
+                outputs: 'Synchronized cross-platform data flows',
+                benefit: 'Unifies siloed systems into a cohesive automated workflow.'
+            }
+        ]
+    }
 
     useEffect(() => {
         fetchMyContracts()
@@ -332,27 +498,25 @@ const MyContracts = () => {
                 </button>
             </div>
 
-            <div style={{ display: 'flex', gap: '20px', justifyContent: 'center', marginBottom: '40px' }}>
+            <div className="tab-container" style={{ marginBottom: '40px' }}>
                 <button
                     onClick={() => setFilter('ACTIVE')}
-                    className={filter === 'ACTIVE' ? 'btn-primary' : 'nav-link'}
-                    style={{ padding: '10px 30px', borderRadius: '12px' }}
+                    className={`tab-btn ${filter === 'ACTIVE' ? 'active' : ''}`}
                 >
                     Active Projects
                 </button>
                 <button
                     onClick={() => setFilter('COMPLETED')}
-                    className={filter === 'COMPLETED' ? 'btn-primary' : 'nav-link'}
-                    style={{ padding: '10px 30px', borderRadius: '12px' }}
+                    className={`tab-btn ${filter === 'COMPLETED' ? 'active' : ''}`}
                 >
                     Implementation History
                 </button>
                 <button
                     onClick={() => setFilter('PENDING')}
-                    className={filter === 'PENDING' ? 'btn-primary' : 'nav-link'}
-                    style={{ padding: '10px 30px', borderRadius: '12px', background: filter === 'PENDING' ? '#a855f7' : '' }}
+                    className={`tab-btn ${filter === 'PENDING' ? 'active' : ''}`}
+                    style={filter === 'PENDING' ? { background: 'linear-gradient(135deg, #a855f7 0%, #7e22ce 100%)', borderColor: 'rgba(168, 85, 247, 0.6)' } : {}}
                 >
-                    Project Proposals {contracts.filter(c => c.status === 'PENDING_USER').length > 0 && <span style={{ background: 'white', color: '#a855f7', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', marginLeft: '5px' }}>{contracts.filter(c => c.status === 'PENDING_USER').length}</span>}
+                    Project Proposals {contracts.filter(c => c.status === 'PENDING_USER').length > 0 && <span style={{ background: 'white', color: '#a855f7', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', marginLeft: '5px', fontWeight: 'bold' }}>{contracts.filter(c => c.status === 'PENDING_USER').length}</span>}
                 </button>
             </div>
 
@@ -387,9 +551,9 @@ const MyContracts = () => {
                                 <div style={{ fontSize: '18px', fontWeight: 'bold', color: 'var(--primary)' }}>{contract.price || 'Market Rate'}</div>
                                 <div style={{ marginTop: '15px', display: 'flex', gap: '8px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                                     {contract.agentUrl && (
-                                        <a 
-                                            href={contract.agentUrl} 
-                                            target="_blank" 
+                                        <a
+                                            href={contract.agentUrl}
+                                            target="_blank"
                                             rel="noreferrer"
                                             onClick={() => handleSimulateUsage(contract.targetName)}
                                             className="btn-primary"
@@ -398,9 +562,16 @@ const MyContracts = () => {
                                             🚀 Open Agent
                                         </a>
                                     )}
-                                    <button 
-                                        className="nav-link" 
-                                        onClick={() => openUsageModal(contract)} 
+                                    <button
+                                        className="nav-link"
+                                        onClick={() => openUseCasesModal(contract)}
+                                        style={{ padding: '6px 12px', fontSize: '12px', border: '1px solid #a855f7', color: '#c084fc', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '5px' }}
+                                    >
+                                        <BookOpen size={14} color="#c084fc" /> Use Cases
+                                    </button>
+                                    <button
+                                        className="nav-link"
+                                        onClick={() => openUsageModal(contract)}
                                         style={{ padding: '6px 12px', fontSize: '12px', border: '1px solid var(--primary)', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '5px' }}
                                     >
                                         <BarChart3 size={14} color="var(--primary)" /> Daily Usage
@@ -679,12 +850,12 @@ const MyContracts = () => {
                             <ul style={{ margin: '5px 0 0 15px', padding: 0, color: 'var(--text-muted)', lineHeight: '1.6' }}>
                                 <li><strong>Option 1 (Auto 1-Line HTML Script Tag):</strong> Paste this 1-line script tag in your website HTML (<code>https://myblocks.in/manager/index.html</code>). Every member visit will be logged automatically:
                                     <pre style={{ background: 'rgba(0,0,0,0.6)', padding: '8px 12px', borderRadius: '6px', color: '#10b981', marginTop: '6px', overflowX: 'auto', fontSize: '11px', border: '1px solid rgba(255,255,255,0.05)' }}>
-{`<script src="http://61.2.142.91:11461/api/telemetry.js?agent=${encodeURIComponent(usageModal.targetName)}"></script>`}
+                                        {`<script src="http://61.2.142.91:11461/api/telemetry.js?agent=${encodeURIComponent(usageModal.targetName)}"></script>`}
                                     </pre>
                                 </li>
                                 <li><strong>Option 2 (Python Scraper Telemetry):</strong> Call this endpoint whenever your Python scraper runs:
                                     <pre style={{ background: 'rgba(0,0,0,0.6)', padding: '8px 12px', borderRadius: '6px', color: '#3b82f6', marginTop: '6px', overflowX: 'auto', fontSize: '11px', border: '1px solid rgba(255,255,255,0.05)' }}>
-{`import requests
+                                        {`import requests
 requests.get("http://61.2.142.91:11461/api/usage/log?name=${encodeURIComponent(usageModal.targetName)}")`}
                                     </pre>
                                 </li>
@@ -739,19 +910,182 @@ requests.get("http://61.2.142.91:11461/api/usage/log?name=${encodeURIComponent(u
                                             usageModal.targetName.toLowerCase().includes(log.name.toLowerCase()) ||
                                             (usageModal.targetName.toLowerCase().includes('scrap') && log.name.toLowerCase().includes('scrap'))
                                         )).length === 0 && (
-                                            <tr>
-                                                <td colSpan="4" style={{ textAlign: 'center', padding: '30px', opacity: 0.7 }}>
-                                                    <div>No usage recorded yet specifically for <strong>"{usageModal.targetName}"</strong> today.</div>
-                                                    <div style={{ fontSize: '12px', marginTop: '6px', color: 'var(--primary)' }}>
-                                                        Click <strong>"+ Log Test Run"</strong> above or connect your Agent Webhook URL to start tracking live usage!
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        )}
+                                                <tr>
+                                                    <td colSpan="4" style={{ textAlign: 'center', padding: '30px', opacity: 0.7 }}>
+                                                        <div>No usage recorded yet specifically for <strong>"{usageModal.targetName}"</strong> today.</div>
+                                                        <div style={{ fontSize: '12px', marginTop: '6px', color: 'var(--primary)' }}>
+                                                            Click <strong>"+ Log Test Run"</strong> above or connect your Agent Webhook URL to start tracking live usage!
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            )}
                                     </tbody>
                                 </table>
                             </div>
                         )}
+                    </div>
+                </div>
+            )}
+
+            {useCasesModal && (
+                <div style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '20px' }}>
+                    <div className="glass-card" style={{ maxWidth: '850px', width: '100%', padding: '35px', position: 'relative', maxHeight: '90vh', overflowY: 'auto' }}>
+                        <button onClick={() => setUseCasesModal(null)} style={{ position: 'absolute', right: '20px', top: '20px', background: 'none', border: 'none', color: 'white', cursor: 'pointer', fontSize: '24px' }}>
+                            &times;
+                        </button>
+
+                        {/* Modal Header */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '20px' }}>
+                            <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: 'rgba(168, 85, 247, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(168, 85, 247, 0.3)' }}>
+                                <BookOpen size={26} color="#c084fc" />
+                            </div>
+                            <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                    <h2 style={{ margin: 0, fontSize: '22px' }}>
+                                        Agent Use Cases: <span className="gradient-text">{useCasesModal.targetName}</span>
+                                    </h2>
+                                    <span style={{ padding: '2px 10px', borderRadius: '12px', fontSize: '11px', fontWeight: 'bold', background: 'rgba(99, 102, 241, 0.2)', color: '#818cf8', border: '1px solid rgba(99, 102, 241, 0.3)' }}>
+                                        {useCasesModal.targetType || 'AGENT'}
+                                    </span>
+                                </div>
+                                <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
+                                    Comprehensive guide on how to leverage and execute use cases for this agent.
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Quick Action bar inside modal */}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.02)', padding: '12px 18px', borderRadius: '12px', marginBottom: '25px', border: '1px solid var(--glass-border)', flexWrap: 'wrap', gap: '10px' }}>
+                            <div style={{ fontSize: '13px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <Sparkles size={16} color="#f59e0b" />
+                                <span>Configured Webhook Endpoint: <strong style={{ color: 'white' }}>{useCasesModal.agentUrl || 'Not Configured Yet'}</strong></span>
+                            </div>
+                            <div style={{ display: 'flex', gap: '10px' }}>
+                                {useCasesModal.agentUrl && (
+                                    <a href={useCasesModal.agentUrl} target="_blank" rel="noreferrer" className="btn-primary" style={{ padding: '6px 14px', fontSize: '12px', background: '#10b981', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                        🚀 Open Agent
+                                    </a>
+                                )}
+                                <button
+                                    onClick={() => setIsEditingUseCases(!isEditingUseCases)}
+                                    style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', border: '1px solid var(--primary)', background: isEditingUseCases ? 'var(--primary)' : 'transparent', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}
+                                >
+                                    <Edit3 size={14} /> {isEditingUseCases ? 'Close Editor' : 'Edit Custom Use Cases'}
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Inline Editor if active */}
+                        {isEditingUseCases && (
+                            <div style={{ background: 'rgba(168, 85, 247, 0.05)', padding: '20px', borderRadius: '12px', marginBottom: '25px', border: '1px solid rgba(168, 85, 247, 0.2)' }}>
+                                <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#c084fc', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                    <Edit3 size={16} /> Define Specific Use Cases for {useCasesModal.targetName}
+                                </div>
+                                <textarea
+                                    className="glass-card"
+                                    style={{ width: '100%', height: '110px', padding: '12px', background: 'var(--bg-dark)', color: 'white', fontSize: '13px', lineHeight: '1.5', borderRadius: '8px' }}
+                                    value={editingUseCases}
+                                    onChange={e => setEditingUseCases(e.target.value)}
+                                    placeholder="Describe your custom use cases, workflows, input formats, and target business outcomes for this agent..."
+                                />
+                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
+                                    <button className="nav-link" style={{ padding: '6px 14px', fontSize: '12px' }} onClick={() => setIsEditingUseCases(false)}>
+                                        Cancel
+                                    </button>
+                                    <button className="btn-primary" style={{ padding: '6px 18px', fontSize: '12px', background: '#a855f7' }} onClick={handleSaveUseCases} disabled={savingUseCases}>
+                                        {savingUseCases ? 'Saving...' : 'Save Use Cases'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Custom Defined Use Cases Section (if present) */}
+                        {useCasesModal.use_cases && (
+                            <div style={{ marginBottom: '25px' }}>
+                                <h3 style={{ fontSize: '14px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#c084fc', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <CheckCircle size={16} color="#10b981" /> Configured Project Use Cases
+                                </h3>
+                                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '18px', borderRadius: '12px', border: '1px solid var(--glass-border)', whiteSpace: 'pre-wrap', lineHeight: '1.6', fontSize: '13px', color: 'rgba(255,255,255,0.9)' }}>
+                                    {useCasesModal.use_cases}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Recommended Business Use Cases Section */}
+                        <div style={{ marginBottom: '25px' }}>
+                            <h3 style={{ fontSize: '14px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--primary)', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <Target size={16} color="var(--primary)" /> Recommended Agent Use Cases & Applications
+                            </h3>
+                            <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
+                                {getAgentPresetUseCases(useCasesModal.targetName, useCasesModal.targetType).map((uc, idx) => (
+                                    <div key={idx} className="glass-card" style={{ padding: '20px', borderRadius: '14px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--glass-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                                        <div>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', fontWeight: 'bold', color: 'white' }}>
+                                                    <span>{uc.icon}</span> {uc.title}
+                                                </div>
+                                                <span style={{ fontSize: '10px', padding: '2px 8px', borderRadius: '10px', background: 'rgba(168, 85, 247, 0.15)', color: '#c084fc', fontWeight: 'bold' }}>
+                                                    {uc.category}
+                                                </span>
+                                            </div>
+                                            <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', lineHeight: '1.5', margin: '0 0 12px 0' }}>
+                                                {uc.description}
+                                            </p>
+                                            <div style={{ fontSize: '11.5px', background: 'rgba(0,0,0,0.3)', padding: '10px 12px', borderRadius: '8px', marginBottom: '8px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                                                <div style={{ color: '#3b82f6', fontWeight: 'bold', marginBottom: '2px' }}>📥 Inputs / Triggers:</div>
+                                                <div style={{ color: 'rgba(255,255,255,0.8)' }}>{uc.inputs}</div>
+                                            </div>
+                                            <div style={{ fontSize: '11.5px', background: 'rgba(0,0,0,0.3)', padding: '10px 12px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                                                <div style={{ color: '#10b981', fontWeight: 'bold', marginBottom: '2px' }}>📤 Outputs & Delivery:</div>
+                                                <div style={{ color: 'rgba(255,255,255,0.8)' }}>{uc.outputs}</div>
+                                            </div>
+                                        </div>
+                                        <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid rgba(255,255,255,0.05)', fontSize: '11.5px', color: '#f59e0b', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                            <Zap size={14} /> <strong>Business ROI:</strong> {uc.benefit}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* How to Execute Use Cases Guide */}
+                        <div style={{ background: 'rgba(99, 102, 241, 0.05)', padding: '20px', borderRadius: '14px', border: '1px solid rgba(99, 102, 241, 0.15)', marginBottom: '15px' }}>
+                            <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: 'white', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                💡 How to Execute Use Cases for {useCasesModal.targetName}:
+                            </h4>
+                            <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', fontSize: '12px', color: 'var(--text-muted)' }}>
+                                <div style={{ background: 'rgba(0,0,0,0.4)', padding: '12px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                                    <div style={{ color: '#818cf8', fontWeight: 'bold', marginBottom: '4px' }}>1. Connect Live URL</div>
+                                    <div>Configure your live server/webhook URL in <strong>Daily Usage Analytics</strong>.</div>
+                                </div>
+                                <div style={{ background: 'rgba(0,0,0,0.4)', padding: '12px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                                    <div style={{ color: '#10b981', fontWeight: 'bold', marginBottom: '4px' }}>2. Trigger Execution</div>
+                                    <div>Run your agent via direct web launch or automated python / script telemetry tag.</div>
+                                </div>
+                                <div style={{ background: 'rgba(0,0,0,0.4)', padding: '12px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                                    <div style={{ color: '#f59e0b', fontWeight: 'bold', marginBottom: '4px' }}>3. Track Telemetry</div>
+                                    <div>Monitor active user launches and daily execution logs under <strong>Daily Usage</strong>.</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Modal Footer */}
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
+                            <button
+                                className="nav-link"
+                                onClick={() => {
+                                    const target = useCasesModal;
+                                    setUseCasesModal(null);
+                                    openUsageModal(target);
+                                }}
+                                style={{ padding: '8px 16px', fontSize: '12px', border: '1px solid var(--primary)', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}
+                            >
+                                <BarChart3 size={14} color="var(--primary)" /> View Daily Usage
+                            </button>
+                            <button className="btn-primary" style={{ padding: '8px 20px', fontSize: '12px' }} onClick={() => setUseCasesModal(null)}>
+                                Done
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

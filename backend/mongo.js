@@ -13,14 +13,17 @@ async function connectMongo() {
     const dbName = process.env.MONGODB_DB_NAME || 'nrkindex_prod';
     try {
         if (!client) {
-            client = new MongoClient(url);
+            client = new MongoClient(url, {
+                serverSelectionTimeoutMS: 2500,
+                connectTimeoutMS: 2500,
+            });
         }
         await client.connect();
         console.log('Connected successfully to MongoDB');
         db = client.db(dbName);
         return db;
     } catch (error) {
-        console.error('MongoDB connection error:', error);
+        console.error('MongoDB connection error:', error.message);
         throw error;
     }
 }

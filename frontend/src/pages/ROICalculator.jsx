@@ -1,119 +1,100 @@
-import React, { useState, useEffect } from 'react'
-import { TrendingDown, Users, Clock, IndianRupee } from 'lucide-react'
-import API_BASE_URL from '../config/api'
+import React, { useState } from 'react';
+import RoiForm from '../components/roi/RoiForm';
+import RoiResults from '../components/roi/RoiResults';
+import { roiService } from '../services/roiService';
+import '../components/roi/roi.css';
 
-const ROICalculator = () => {
-    const [categories, setCategories] = useState([])
-    const [selectedCategory, setSelectedCategory] = useState('')
-    const [jobRoles, setJobRoles] = useState([])
-    const [selectedRole, setSelectedRole] = useState(null)
-    const [headcount, setHeadcount] = useState(1)
+/**
+ * Main ROI Calculator Page (AgentVise Dark Purple Theme)
+ * 
+ * Layout:
+ * Top Grid: [ Configuration ] (Left) vs [ Estimated Annual Savings & Metrics ] (Right)
+ * Followed by: ROI Breakdown, Charts, Dynamic Business Summary
+ */
+export const ROICalculator = ({ opportunityId = null }) => {
+  const [calculationResults, setCalculationResults] = useState(null);
+  const [isCalculating, setIsCalculating] = useState(false);
+  const [error, setError] = useState('');
 
-    useEffect(() => {
-        fetch(`${API_BASE_URL}/api/categories`)
-            .then(res => res.json())
-            .then(data => setCategories(data))
-    }, [])
+  const handleCalculate = async (formPayload) => {
+    try {
+      setIsCalculating(true);
+      setError('');
+      setCalculationResults(null);
 
-    useEffect(() => {
-        if (selectedCategory) {
-            fetch(`${API_BASE_URL}/api/categories/${selectedCategory}/job-roles`)
-                .then(res => res.json())
-                .then(data => setJobRoles(data))
-        }
-    }, [selectedCategory])
+      const response = await roiService.calculateRoi({
+        industry_id: formPayload.industry_id,
+        job_role_id: formPayload.job_role_id,
+        headcount: formPayload.headcount,
+        automation_percentage: formPayload.automation_percentage,
+        implementation_cost: formPayload.implementation_cost,
+        annual_operating_cost: formPayload.annual_operating_cost
+      });
 
-    const handleRoleChange = (e) => {
-        const role = jobRoles.find(r => r.job_role_id === parseInt(e.target.value))
-        setSelectedRole(role)
+      setCalculationResults(response);
+    } catch (err) {
+      setError(err.message || 'Error occurred while calculating ROI');
+      setCalculationResults(null);
+    } finally {
+      setIsCalculating(false);
     }
+  };
 
-    const calculateSavings = () => {
-        if (!selectedRole) return { monthly: 0, annual: 0 }
-        const monthly = selectedRole.average_monthly_salary_inr * headcount * 0.6 // Assuming 60% automation impact
-        return {
-            monthly: Math.round(monthly),
-            annual: Math.round(monthly * 12)
-        }
-    }
+  return (
+    <div className="roi-container">
+      {/* Background ambient glowing gradients */}
+      <div className="roi-ambient-glow-1"></div>
+      <div className="roi-ambient-glow-2"></div>
 
-    const savings = calculateSavings()
-
-    return (
-        <div className="container">
-            <div className="hero">
-                <h1>AI <span className="gradient-text">ROI Calculator</span></h1>
-                <p>Quantify the potential cost savings and efficiency gains of implementing AI Agents in your workforce.</p>
-            </div>
-
-            <div className="grid">
-                <div className="glass-card stat-card" style={{ gridColumn: 'span 1' }}>
-                    <h3 style={{ marginBottom: '20px' }}>Configuration</h3>
-
-                    <div style={{ marginBottom: '20px' }}>
-                        <label className="stat-label" style={{ display: 'block', marginBottom: '8px' }}>Industry Sector</label>
-                        <select
-                            style={{ width: '100%', padding: '12px', background: 'var(--bg-dark)', color: 'white', border: '1px solid var(--glass-border)', borderRadius: '8px' }}
-                            onChange={(e) => setSelectedCategory(e.target.value)}
-                        >
-                            <option value="">Select Industry</option>
-                            {categories.map(cat => (
-                                <option key={cat.ID} value={cat.ID}>{cat.MAIN_CATEGORY} - {cat.SUB_CATEGORY}</option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div style={{ marginBottom: '20px' }}>
-                        <label className="stat-label" style={{ display: 'block', marginBottom: '8px' }}>Manual Job Role</label>
-                        <select
-                            style={{ width: '100%', padding: '12px', background: 'var(--bg-dark)', color: 'white', border: '1px solid var(--glass-border)', borderRadius: '8px' }}
-                            onChange={handleRoleChange}
-                        >
-                            <option value="">Select Role</option>
-                            {jobRoles.map(role => (
-                                <option key={role.job_role_id} value={role.job_role_id}>{role.role_name}</option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div style={{ marginBottom: '20px' }}>
-                        <label className="stat-label" style={{ display: 'block', marginBottom: '8px' }}>Current Headcount</label>
-                        <input
-                            type="number"
-                            value={headcount}
-                            min="1"
-                            onChange={(e) => setHeadcount(e.target.value)}
-                            style={{ width: '100%', padding: '12px', background: 'var(--bg-dark)', color: 'white', border: '1px solid var(--glass-border)', borderRadius: '8px' }}
-                        />
-                    </div>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', gridColumn: 'span 2' }}>
-                    <div className="glass-card stat-card" style={{ flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', textAlign: 'center' }}>
-                        <div>
-                            <div className="stat-label">Estimated Annual Savings</div>
-                            <div className="stat-value" style={{ fontSize: '64px', marginTop: '10px' }}>
-                                <IndianRupee size={48} style={{ verticalAlign: 'middle' }} />
-                                {savings.annual.toLocaleString()}
-                            </div>
-                            <p style={{ color: 'var(--text-muted)', marginTop: '10px' }}>Based on 60% automation of {selectedRole?.role_name || 'selected role'}</p>
-                        </div>
-                    </div>
-
-                    <div className="grid">
-                        <div className="glass-card stat-card">
-                            <div className="stat-label">Monthly Savings</div>
-                            <div className="stat-value">₹{savings.monthly.toLocaleString()}</div>
-                        </div>
-                        <div className="glass-card stat-card">
-                            <div className="stat-label">Automation Impact</div>
-                            <div className="stat-value">60%</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+      <div className="roi-content">
+        {/* Header Section */}
+        <div className="roi-header">
+          <span className="roi-badge">
+            AgentVise Platform
+          </span>
+          <h1 className="roi-title">
+            AI ROI Calculator
+          </h1>
+          <p className="roi-subtitle">
+            Quantify labor savings, headcount efficiency, and capital returns for AI workforce automation.
+          </p>
         </div>
-    )
-}
 
-export default ROICalculator
+        {/* Global Error Banner */}
+        {error && (
+          <div className="roi-error-banner">
+            <svg style={{ width: '20px', height: '20px', flexShrink: 0 }} fill="currentColor" viewBox="0 0 20 20">
+              <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+            </svg>
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* Main 2-Column Responsive Grid */}
+        <div className="roi-grid">
+          {/* Left Column: [ Configuration ] */}
+          <div>
+            <RoiForm onCalculate={handleCalculate} isCalculating={isCalculating} />
+          </div>
+
+          {/* Right Column: [ Results & Analytics ] */}
+          <div>
+            {isCalculating ? (
+              <div className="roi-card roi-loading-card">
+                <div className="roi-spinner-large"></div>
+                <div>
+                  <h4 className="roi-card-title">Computing ROI Impact...</h4>
+                  <p className="roi-card-desc">Retrieving salary benchmarks from MySQL and running mathematical models</p>
+                </div>
+              </div>
+            ) : (
+              <RoiResults results={calculationResults} opportunityId={opportunityId} />
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default ROICalculator;

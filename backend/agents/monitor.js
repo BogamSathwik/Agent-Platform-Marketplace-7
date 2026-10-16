@@ -7,8 +7,13 @@ async function monitorInbox() {
 
     try {
         // 1. Fetch last check time
-        const [stateRows] = await db.query(`SELECT key_value FROM system_state WHERE key_name = 'last_imap_check'`);
-        const lastCheckStr = stateRows.length > 0 ? stateRows[0].key_value : new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        let lastCheckStr = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        try {
+            const [stateRows] = await db.query(`SELECT key_value FROM system_state WHERE key_name = 'last_imap_check'`);
+            if (stateRows && stateRows.length > 0) lastCheckStr = stateRows[0].key_value;
+        } catch (e) {
+            console.warn("[Monitor] system_state fetch notice:", e.message);
+        }
         const lastCheckDate = new Date(lastCheckStr);
 
         const client = new ImapFlow({
@@ -51,11 +56,6 @@ async function monitorInbox() {
                             const target = targetRows[0];
                             console.log(`[Monitor] Found matching outreach for UID ${msg.uid}: ${target.college_name}`);
 
-                            // Deduplication: check if this messageIdHeader is already in icm_crm_replies
-                            // Note: email_agent used email_conversations, here we use icm_crm_replies (for historical sync)
-                            // or we might need a unique message_id column in icm_crm_replies to prevent duplicates.
-                            // The original icm_crm_replies didn't have a message_id column. Let's add it.
-
                             // Update Status
                             await db.query(
                                 `UPDATE outreach_emails SET status = 'replied' WHERE id = ?`,
@@ -76,7 +76,11 @@ async function monitorInbox() {
             }
 
             // Update last_imap_check
-            await db.query(`UPDATE system_state SET key_value = ?, updated_at = CURRENT_TIMESTAMP WHERE key_name = 'last_imap_check'`, [new Date().toISOString()]);
+            try {
+                await db.query(`UPDATE system_state SET key_value = ?, updated_at = CURRENT_TIMESTAMP WHERE key_name = 'last_imap_check'`, [new Date().toISOString()]);
+            } catch (e) {
+                console.warn("[Monitor] system_state update notice:", e.message);
+            }
 
         } finally {
             lock.release();

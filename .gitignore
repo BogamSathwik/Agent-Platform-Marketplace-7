@@ -20,3 +20,6 @@ __pycache__/
 *.pyc
 .gemini/
 .git/
+
+# Large files (>100MB exceeds GitHub limits)
+backend/uploads/*1792043639494*

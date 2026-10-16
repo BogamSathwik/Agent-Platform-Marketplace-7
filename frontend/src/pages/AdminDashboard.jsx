@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
-import { FileText, Clock, CheckCircle, AlertCircle, Plus, Users, Layout, Search, Save, X, Phone, Mail, MapPin, ArrowLeft, Edit2, Github, Globe, BrainCircuit, BarChart3, Star, IndianRupee, TrendingUp } from 'lucide-react'
+import { FileText, Clock, CheckCircle, AlertCircle, Plus, Users, Layout, Search, Save, X, Phone, Mail, MapPin, ArrowLeft, Edit2, Github, Globe, BrainCircuit, BarChart3, Star, IndianRupee, TrendingUp, GitBranch } from 'lucide-react'
 import API_BASE_URL from '../config/api'
+import OrchestrationChecker from '../components/OrchestrationChecker'
 
 const AdminDashboard = () => {
     const [requests, setRequests] = useState([])
@@ -463,6 +464,13 @@ const AdminDashboard = () => {
                 >
                     <IndianRupee size={18} /> Revenue Assumptions
                 </button>
+                <button
+                    className={activeTab === 'workflow-orchestrator' ? 'btn-primary' : 'nav-link'}
+                    onClick={() => setActiveTab('workflow-orchestrator')}
+                    style={{ backgroundColor: activeTab === 'workflow-orchestrator' ? 'var(--primary)' : 'rgba(255,255,255,0.05)', padding: '12px 24px', display: 'flex', alignItems: 'center', gap: '8px' }}
+                >
+                    <GitBranch size={18} /> Workflow Orchestrator
+                </button>
             </div>
 
             {activeTab === 'requests' && (
@@ -619,27 +627,73 @@ const AdminDashboard = () => {
                         </div>
                     ) : (
                         <>
-                            <div className="glass-card" style={{ padding: '30px', marginBottom: '30px' }}>
-                                <div style={{ display: 'flex', gap: '15px' }}>
-                                    <div style={{ flex: 1, position: 'relative' }}>
+                            <div className="glass-card" style={{ padding: '24px 28px', marginBottom: '30px' }}>
+                                <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                                    <div style={{ flex: 1, position: 'relative', display: 'flex', alignItems: 'center' }}>
+                                        <Search size={18} style={{ position: 'absolute', left: '16px', pointerEvents: 'none', color: 'var(--text-muted)' }} />
                                         <input
                                             type="text"
                                             className="glass-card"
-                                            style={{ width: '100%', padding: '16px 16px 16px 48px', background: 'var(--bg-dark)', color: 'white', fontSize: '16px' }}
+                                            style={{
+                                                width: '100%',
+                                                boxSizing: 'border-box',
+                                                padding: '14px 18px 14px 46px',
+                                                background: 'var(--bg-dark)',
+                                                color: 'white',
+                                                fontSize: '15px',
+                                                borderRadius: '12px',
+                                                border: '1px solid rgba(255, 255, 255, 0.12)',
+                                                outline: 'none',
+                                                height: '50px'
+                                            }}
                                             placeholder="Search Applications by name or description..."
                                             value={appSearch}
                                             onChange={e => setAppSearch(e.target.value)}
                                             onKeyPress={e => e.key === 'Enter' && handleAppSearch()}
                                         />
-                                        <Search size={20} style={{ position: 'absolute', left: '16px', top: '18px', opacity: 0.5 }} />
                                     </div>
-                                    <button className="btn-primary" onClick={handleAppSearch} disabled={searchingApp}>
+                                    <button
+                                        className="btn-primary"
+                                        onClick={handleAppSearch}
+                                        disabled={searchingApp}
+                                        style={{
+                                            flexShrink: 0,
+                                            whiteSpace: 'nowrap',
+                                            height: '50px',
+                                            padding: '0 24px',
+                                            borderRadius: '12px',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: '8px',
+                                            fontSize: '14px',
+                                            fontWeight: '600'
+                                        }}
+                                    >
+                                        <Search size={16} />
                                         {searchingApp ? 'Searching...' : 'Search'}
                                     </button>
-                                    <button className="btn-primary" style={{ background: 'var(--secondary)' }} onClick={() => {
-                                        setAppForm({ APP_NAME: '', DESCRIPTION: '', GITHUB_LINK: '', categoryId: '' });
-                                        setActiveTab('add-app');
-                                    }}>
+                                    <button
+                                        className="btn-primary"
+                                        style={{
+                                            background: 'var(--secondary)',
+                                            flexShrink: 0,
+                                            whiteSpace: 'nowrap',
+                                            height: '50px',
+                                            padding: '0 20px',
+                                            borderRadius: '12px',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: '8px',
+                                            fontSize: '14px',
+                                            fontWeight: '600'
+                                        }}
+                                        onClick={() => {
+                                            setAppForm({ APP_NAME: '', DESCRIPTION: '', GITHUB_LINK: '', categoryId: '' });
+                                            setActiveTab('add-app');
+                                        }}
+                                    >
                                         <Plus size={18} /> New
                                     </button>
                                 </div>
@@ -839,27 +893,73 @@ const AdminDashboard = () => {
                             </div>
                         ) : (
                             <>
-                                <div className="glass-card" style={{ padding: '30px', marginBottom: '30px' }}>
-                                    <div style={{ display: 'flex', gap: '15px' }}>
-                                        <div style={{ flex: 1, position: 'relative' }}>
+                                <div className="glass-card" style={{ padding: '24px 28px', marginBottom: '30px' }}>
+                                    <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                                        <div style={{ flex: 1, position: 'relative', display: 'flex', alignItems: 'center' }}>
+                                            <Search size={18} style={{ position: 'absolute', left: '16px', pointerEvents: 'none', color: 'var(--text-muted)' }} />
                                             <input
                                                 type="text"
                                                 className="glass-card"
-                                                style={{ width: '100%', padding: '16px 16px 16px 48px', background: 'var(--bg-dark)', color: 'white', fontSize: '16px' }}
+                                                style={{
+                                                    width: '100%',
+                                                    boxSizing: 'border-box',
+                                                    padding: '14px 18px 14px 46px',
+                                                    background: 'var(--bg-dark)',
+                                                    color: 'white',
+                                                    fontSize: '15px',
+                                                    borderRadius: '12px',
+                                                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                                                    outline: 'none',
+                                                    height: '50px'
+                                                }}
                                                 placeholder="Search by Title, Category, City or Email..."
                                                 value={vendorSearch}
                                                 onChange={e => setVendorSearch(e.target.value)}
                                                 onKeyPress={e => e.key === 'Enter' && handleVendorSearch()}
                                             />
-                                            <Search size={20} style={{ position: 'absolute', left: '16px', top: '18px', opacity: 0.5 }} />
                                         </div>
-                                        <button className="btn-primary" onClick={handleVendorSearch} disabled={searchingVendor}>
+                                        <button
+                                            className="btn-primary"
+                                            onClick={handleVendorSearch}
+                                            disabled={searchingVendor}
+                                            style={{
+                                                flexShrink: 0,
+                                                whiteSpace: 'nowrap',
+                                                height: '50px',
+                                                padding: '0 24px',
+                                                borderRadius: '12px',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                gap: '8px',
+                                                fontSize: '14px',
+                                                fontWeight: '600'
+                                            }}
+                                        >
+                                            <Search size={16} />
                                             {searchingVendor ? 'Searching...' : 'Search'}
                                         </button>
-                                        <button className="btn-primary" style={{ background: 'var(--secondary)' }} onClick={() => {
-                                            setVendorForm({ VEND_TITL: '', VEND_CATEGRY: '', VEND_DESC: '', phone: '', email: '', CITY: '', INDUSTRY_TYPE: '' });
-                                            setActiveTab('add-vendor');
-                                        }}>
+                                        <button
+                                            className="btn-primary"
+                                            style={{
+                                                background: 'var(--secondary)',
+                                                flexShrink: 0,
+                                                whiteSpace: 'nowrap',
+                                                height: '50px',
+                                                padding: '0 20px',
+                                                borderRadius: '12px',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                gap: '8px',
+                                                fontSize: '14px',
+                                                fontWeight: '600'
+                                            }}
+                                            onClick={() => {
+                                                setVendorForm({ VEND_TITL: '', VEND_CATEGRY: '', VEND_DESC: '', phone: '', email: '', CITY: '', INDUSTRY_TYPE: '' });
+                                                setActiveTab('add-vendor');
+                                            }}
+                                        >
                                             <Plus size={18} /> New
                                         </button>
                                     </div>
@@ -1923,14 +2023,14 @@ const AdminDashboard = () => {
                         ) : revenueAssumptions ? (
                             <form onSubmit={handleSaveRevenueAssumptions}>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '30px' }}>
-                                    
+
                                     {/* Sales Card */}
                                     <div className="glass-card" style={{ padding: '20px', background: 'rgba(255,255,255,0.02)' }}>
                                         <h3 style={{ borderBottom: '1px solid var(--glass-border)', paddingBottom: '10px', color: 'var(--primary)' }}>Sales Department</h3>
                                         <p style={{ fontSize: '13px', opacity: 0.6 }}>Formula: {revenueAssumptions.Sales?.formula}</p>
                                         <div style={{ marginTop: '15px', maxWidth: '400px' }}>
                                             <label className="stat-label">Revenue Generated per Employee (₹ / year)</label>
-                                            <input 
+                                            <input
                                                 type="number"
                                                 className="glass-card"
                                                 style={{ width: '100%', padding: '10px', background: 'var(--bg-dark)', color: 'white', marginTop: '5px' }}
@@ -1950,7 +2050,7 @@ const AdminDashboard = () => {
                                         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px', marginTop: '15px' }}>
                                             <div>
                                                 <label className="stat-label">Leads Generated per Employee / year</label>
-                                                <input 
+                                                <input
                                                     type="number"
                                                     className="glass-card"
                                                     style={{ width: '100%', padding: '10px', background: 'var(--bg-dark)', color: 'white', marginTop: '5px' }}
@@ -1963,7 +2063,7 @@ const AdminDashboard = () => {
                                             </div>
                                             <div>
                                                 <label className="stat-label">Conversion Rate (0.0 to 1.0)</label>
-                                                <input 
+                                                <input
                                                     type="number"
                                                     step="0.01"
                                                     className="glass-card"
@@ -1977,7 +2077,7 @@ const AdminDashboard = () => {
                                             </div>
                                             <div>
                                                 <label className="stat-label">Average Customer Value (₹)</label>
-                                                <input 
+                                                <input
                                                     type="number"
                                                     className="glass-card"
                                                     style={{ width: '100%', padding: '10px', background: 'var(--bg-dark)', color: 'white', marginTop: '5px' }}
@@ -1998,7 +2098,7 @@ const AdminDashboard = () => {
                                         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px', marginTop: '15px' }}>
                                             <div>
                                                 <label className="stat-label">Capacity (Units) per Employee / year</label>
-                                                <input 
+                                                <input
                                                     type="number"
                                                     className="glass-card"
                                                     style={{ width: '100%', padding: '10px', background: 'var(--bg-dark)', color: 'white', marginTop: '5px' }}
@@ -2011,7 +2111,7 @@ const AdminDashboard = () => {
                                             </div>
                                             <div>
                                                 <label className="stat-label">Utilization Rate (0.0 to 1.0)</label>
-                                                <input 
+                                                <input
                                                     type="number"
                                                     step="0.01"
                                                     className="glass-card"
@@ -2025,7 +2125,7 @@ const AdminDashboard = () => {
                                             </div>
                                             <div>
                                                 <label className="stat-label">Average Revenue per Unit (₹)</label>
-                                                <input 
+                                                <input
                                                     type="number"
                                                     className="glass-card"
                                                     style={{ width: '100%', padding: '10px', background: 'var(--bg-dark)', color: 'white', marginTop: '5px' }}
@@ -2046,7 +2146,7 @@ const AdminDashboard = () => {
                                         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px', marginTop: '15px' }}>
                                             <div>
                                                 <label className="stat-label">Customers Retained per Employee / year</label>
-                                                <input 
+                                                <input
                                                     type="number"
                                                     className="glass-card"
                                                     style={{ width: '100%', padding: '10px', background: 'var(--bg-dark)', color: 'white', marginTop: '5px' }}
@@ -2059,7 +2159,7 @@ const AdminDashboard = () => {
                                             </div>
                                             <div>
                                                 <label className="stat-label">Average Customer Value (₹)</label>
-                                                <input 
+                                                <input
                                                     type="number"
                                                     className="glass-card"
                                                     style={{ width: '100%', padding: '10px', background: 'var(--bg-dark)', color: 'white', marginTop: '5px' }}
@@ -2079,7 +2179,7 @@ const AdminDashboard = () => {
                                         <p style={{ fontSize: '13px', opacity: 0.6 }}>Formula: {revenueAssumptions.Other?.formula}</p>
                                         <div style={{ marginTop: '15px', maxWidth: '400px' }}>
                                             <label className="stat-label">Revenue Driver Multiplier (₹ / year)</label>
-                                            <input 
+                                            <input
                                                 type="number"
                                                 className="glass-card"
                                                 style={{ width: '100%', padding: '10px', background: 'var(--bg-dark)', color: 'white', marginTop: '5px' }}
@@ -2112,7 +2212,9 @@ const AdminDashboard = () => {
                     </div>
                 )
             }
-        </div >
+
+            {activeTab === 'workflow-orchestrator' && <OrchestrationChecker />}
+        </div>
     )
 }
 
