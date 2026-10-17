@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { CheckCircle, Circle, Clock, Award, Code, BookOpen, BrainCircuit, Rocket, AlertTriangle } from 'lucide-react'
 import API_BASE_URL from '../config/api'
 
 const ExpertOnboarding = () => {
+    const navigate = useNavigate()
     const [profile, setProfile] = useState(null)
     const [loading, setLoading] = useState(true)
     const [updating, setUpdating] = useState(false)
@@ -175,7 +177,7 @@ const ExpertOnboarding = () => {
                 <div className="glass-card" style={{ marginTop: '40px', padding: '30px', border: '1px solid #10b981', textAlign: 'center' }}>
                     <h2 style={{ color: '#10b981' }}>Onboarding Complete!</h2>
                     <p>You have successfully been verified and approved in i3techno platform.</p>
-                    <button className="btn-primary" onClick={() => window.location.href = '/expert-dashboard'}>Go to Console</button>
+                    <button className="btn-primary" onClick={() => navigate('/expert-dashboard')}>Go to Console</button>
                 </div>
             )}
         </div>

@@ -246,8 +246,10 @@ function App() {
     setAuth({ token: null, user: null, role: null })
   }
 
+  const basename = import.meta.env.BASE_URL ? import.meta.env.BASE_URL.replace(/\/$/, '') : ''
+
   return (
-    <Router>
+    <Router basename={basename}>
       <nav className="navbar">
         <Link to={auth.role === 'CLIENT' ? "/marketplace" : "/"} className="logo">AgentVise</Link>
         <div className="nav-links">
@@ -340,6 +342,7 @@ function App() {
             path="/expert-onboarding"
             element={auth.role === 'EXPERT' ? <ExpertOnboarding /> : <Navigate to="/login" />}
           />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
 
