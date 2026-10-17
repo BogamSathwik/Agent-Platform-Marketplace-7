@@ -1,0 +1,58 @@
+name: Deploy Node Backend (111)
+
+on:
+    push:
+        branches:
+            - main
+        paths:
+            - "backend/**" # only trigger if backend changes
+
+jobs:
+    deploy-backend:
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v3
+
+            # 1️⃣ Stop and clean old backend safely
+            - name: Stop old PM2 process
+              uses: appleboy/ssh-action@v1.0.3
+              with:
+                  host: 88.150.227.111
+                  username: root
+                  key: ${{ secrets.SSH_KEY }}
+                  script: |
+                      echo "🔴 Stopping old PM2 process..."
+                      pm2 stop agent-MarketPlace-Backend || true
+                      pm2 delete agent-MarketPlace-Backend|| true
+                      echo "🧹 Cleaning old backend files..."
+                      rm -rf /var/www/rafalin/agentMarketPlace-Backend/*
+
+            # 2️⃣ Deploy new code
+            - name: Deploy to Backend (111)
+              uses: appleboy/scp-action@v0.1.6
+              with:
+                  host: 88.150.227.111
+                  username: root
+                  key: ${{ secrets.SSH_KEY }}
+                  source: "backend/"
+                  target: "/var/www/rafalin/agentMarketPlace-Backend"
+                  rm: true
+                  strip_components: 1
+
+            # 3️⃣ Install dependencies and restart PM2
+            - name: Install & Restart Backend
+              uses: appleboy/ssh-action@v1.0.3
+              with:
+                  host: 88.150.227.111
+                  username: root
+                  key: ${{ secrets.SSH_KEY }}
+                  script: |
+                      cd /var/www/rafalin/agentMarketPlace-Backend
+                      echo "📦 Installing dependencies..."
+                      /usr/bin/npm install --omit=dev
+                      echo "🚀 Starting PM2 process..."
+                      /usr/bin/pm2 start index.js --name "agent-MarketPlace-Backend"
+                      /usr/bin/pm2 save
+                      /usr/bin/pm2 list
