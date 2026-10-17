@@ -1,58 +1,68 @@
 name: Deploy Node Backend (111)
 
 on:
-    push:
-        branches:
-            - main
-        paths:
-            - "backend/**" # only trigger if backend changes
+  push:
+    branches:
+      - main
+    paths:
+      - "backend/**" # trigger if backend changes
+      - ".github/workflows/deploy-backend_prod_111.yml"
+  workflow_dispatch: # allows manual trigger from GitHub Actions tab
+
+concurrency:
+  group: deploy-backend-111
+  cancel-in-progress: true
 
 jobs:
-    deploy-backend:
-        runs-on: ubuntu-latest
+  deploy-backend:
+    runs-on: ubuntu-latest
 
-        steps:
-            - name: Checkout code
-              uses: actions/checkout@v3
+    steps:
+      # 1️⃣ Checkout repo
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-            # 1️⃣ Stop and clean old backend safely
-            - name: Stop old PM2 process
-              uses: appleboy/ssh-action@v1.0.3
-              with:
-                  host: 88.150.227.111
-                  username: root
-                  key: ${{ secrets.SSH_KEY }}
-                  script: |
-                      echo "🔴 Stopping old PM2 process..."
-                      pm2 stop agent-MarketPlace-Backend || true
-                      pm2 delete agent-MarketPlace-Backend|| true
-                      echo "🧹 Cleaning old backend files..."
-                      rm -rf /var/www/rafalin/agentMarketPlace-Backend/*
+      # 2️⃣ Compress backend directory into a single tar.gz archive
+      - name: Compress Backend Folder
+        run: |
+          tar -czf backend.tar.gz --exclude='node_modules' --exclude='uploads' -C backend .
 
-            # 2️⃣ Deploy new code
-            - name: Deploy to Backend (111)
-              uses: appleboy/scp-action@v0.1.6
-              with:
-                  host: 88.150.227.111
-                  username: root
-                  key: ${{ secrets.SSH_KEY }}
-                  source: "backend/"
-                  target: "/var/www/rafalin/agentMarketPlace-Backend"
-                  rm: true
-                  strip_components: 1
+      # 3️⃣ Upload the single archive to server (rm: false preserves uploads and node_modules)
+      - name: Deploy Archive to Server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: 88.150.227.111
+          username: root
+          key: ${{ secrets.SSH_KEY }}
+          source: "backend.tar.gz"
+          target: "/var/www/rafalin/agentMarketPlace-Backend"
+          rm: false
 
-            # 3️⃣ Install dependencies and restart PM2
-            - name: Install & Restart Backend
-              uses: appleboy/ssh-action@v1.0.3
-              with:
-                  host: 88.150.227.111
-                  username: root
-                  key: ${{ secrets.SSH_KEY }}
-                  script: |
-                      cd /var/www/rafalin/agentMarketPlace-Backend
-                      echo "📦 Installing dependencies..."
-                      /usr/bin/npm install --omit=dev
-                      echo "🚀 Starting PM2 process..."
-                      /usr/bin/pm2 start index.js --name "agent-MarketPlace-Backend"
-                      /usr/bin/pm2 save
-                      /usr/bin/pm2 list
+      # 4️⃣ Extract, install dependencies, and reload/restart PM2 with zero downtime
+      - name: Extract, Install & Reload PM2
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: 88.150.227.111
+          username: root
+          key: ${{ secrets.SSH_KEY }}
+          script: |
+            # Ensure target directory and persistent uploads directory exist
+            mkdir -p /var/www/rafalin/agentMarketPlace-Backend/uploads
+            cd /var/www/rafalin/agentMarketPlace-Backend
+
+            echo "📦 Extracting new backend code..."
+            tar -xzf backend.tar.gz
+            rm -f backend.tar.gz
+
+            echo "📦 Installing dependencies..."
+            export PATH=$PATH:/usr/bin:/usr/local/bin
+            /usr/bin/npm install --omit=dev
+
+            echo "🚀 Reloading PM2 process with zero downtime..."
+            /usr/bin/pm2 reload agent-MarketPlace-Backend --update-env || \
+            /usr/bin/pm2 restart agent-MarketPlace-Backend --update-env || \
+            /usr/bin/pm2 start index.js --name "agent-MarketPlace-Backend"
+
+            /usr/bin/pm2 save
+            /usr/bin/pm2 list
+
