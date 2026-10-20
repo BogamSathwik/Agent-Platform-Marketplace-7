@@ -19,7 +19,7 @@ const Dashboard = () => {
   const [stats, setStats] = useState({
     activeUsersNow: 1,
     totalUsersTillNow: 151,
-    totalAgentsInMarketplace: 124,
+    totalAgentsInMarketplace: 435,
     registeredUsersCount: 37,
     totalPlatformInteractions: 55761,
     serverTimestamp: null
@@ -49,24 +49,79 @@ const Dashboard = () => {
 
   return (
     <div className="container">
-      <div className="hero">
-        <h1>The <span className="gradient-text">AI Agent</span> Platform</h1>
-        <p>Transition your business from manual operations to AI-driven automation with data-backed insights.</p>
+      <div className="hero" style={{ position: 'relative', padding: '10px 0 20px 0' }}>
+        <div style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '8px',
+          background: 'rgba(99, 102, 241, 0.12)',
+          border: '1px solid rgba(139, 92, 246, 0.35)',
+          padding: '6px 16px',
+          borderRadius: '30px',
+          fontSize: '12px',
+          fontWeight: '700',
+          color: '#a5b4fc',
+          marginBottom: '20px',
+          boxShadow: '0 0 20px rgba(99, 102, 241, 0.2)'
+        }}>
+          <Sparkles size={14} color="#818cf8" /> NEXT-GEN ENTERPRISE AGENT ECOSYSTEM • 435+ DEPLOYED AGENTS
+        </div>
+        <h1 style={{ fontSize: '56px', fontWeight: '900', letterSpacing: '-1.5px', marginBottom: '16px', lineHeight: '1.15' }}>
+          The <span className="gradient-text">AI Agent</span> Platform
+        </h1>
+        <p style={{ fontSize: '18px', color: '#94a3b8', maxWidth: '720px', margin: '0 auto', lineHeight: '1.6' }}>
+          Transition your business from manual operations to autonomous AI-driven automation with real-time enterprise telemetry and data-backed ROI insights.
+        </p>
       </div>
 
       {/* Top Level Metric Cards */}
-      <div className="grid">
-        <div className="glass-card stat-card">
-          <div className="stat-label">Active Agents</div>
-          <div className="stat-value">{stats.totalAgentsInMarketplace || 124}</div>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
+        <div className="glass-card stat-card" style={{ padding: '24px', border: '1px solid rgba(99, 102, 241, 0.25)', background: 'rgba(15, 23, 42, 0.7)', position: 'relative', overflow: 'hidden' }}>
+          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3px', background: 'linear-gradient(90deg, #6366f1, #8b5cf6)' }} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="stat-label" style={{ fontSize: '12px', fontWeight: '700', textTransform: 'uppercase', color: '#94a3b8', letterSpacing: '0.5px' }}>Active Agents</div>
+            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'rgba(99, 102, 241, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <BrainCircuit size={18} color="#818cf8" />
+            </div>
+          </div>
+          <div className="stat-value" style={{ fontSize: '38px', fontWeight: '900', color: '#ffffff', letterSpacing: '-1px', margin: '6px 0' }}>
+            {stats.totalAgentsInMarketplace || 435}+
+          </div>
+          <div style={{ fontSize: '12px', color: '#34d399', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '600' }}>
+            <CheckCircle2 size={13} /> Active in AGENT_MASTER_REGISTRY
+          </div>
         </div>
-        <div className="glass-card stat-card">
-          <div className="stat-label">Industry Sectors</div>
-          <div className="stat-value">18</div>
+
+        <div className="glass-card stat-card" style={{ padding: '24px', border: '1px solid rgba(59, 130, 246, 0.25)', background: 'rgba(15, 23, 42, 0.7)', position: 'relative', overflow: 'hidden' }}>
+          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3px', background: 'linear-gradient(90deg, #3b82f6, #06b6d4)' }} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="stat-label" style={{ fontSize: '12px', fontWeight: '700', textTransform: 'uppercase', color: '#94a3b8', letterSpacing: '0.5px' }}>Industry Sectors</div>
+            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'rgba(59, 130, 246, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Globe size={18} color="#60a5fa" />
+            </div>
+          </div>
+          <div className="stat-value" style={{ fontSize: '38px', fontWeight: '900', color: '#ffffff', letterSpacing: '-1px', margin: '6px 0' }}>
+            18
+          </div>
+          <div style={{ fontSize: '12px', color: '#60a5fa', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '600' }}>
+            <Zap size={13} /> Startups, Healthcare, Finance & Tech
+          </div>
         </div>
-        <div className="glass-card stat-card">
-          <div className="stat-label">Avg. Cost Savings</div>
-          <div className="stat-value">60%</div>
+
+        <div className="glass-card stat-card" style={{ padding: '24px', border: '1px solid rgba(236, 72, 153, 0.25)', background: 'rgba(15, 23, 42, 0.7)', position: 'relative', overflow: 'hidden' }}>
+          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3px', background: 'linear-gradient(90deg, #ec4899, #f43f5e)' }} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="stat-label" style={{ fontSize: '12px', fontWeight: '700', textTransform: 'uppercase', color: '#94a3b8', letterSpacing: '0.5px' }}>Avg. Cost Savings</div>
+            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'rgba(236, 72, 153, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Calculator size={18} color="#f472b6" />
+            </div>
+          </div>
+          <div className="stat-value" style={{ fontSize: '38px', fontWeight: '900', color: '#ffffff', letterSpacing: '-1px', margin: '6px 0' }}>
+            60%
+          </div>
+          <div style={{ fontSize: '12px', color: '#fbbf24', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '600' }}>
+            <Award size={13} /> Validated Enterprise Automation ROI
+          </div>
         </div>
       </div>
 
@@ -251,7 +306,19 @@ function App() {
   return (
     <Router basename={basename}>
       <nav className="navbar">
-        <Link to={auth.role === 'CLIENT' ? "/marketplace" : "/"} className="logo">AgentVise</Link>
+        <Link to={auth.role === 'CLIENT' ? "/marketplace" : "/"} className="brand-logo">
+          <div className="brand-icon-wrapper">
+            <BrainCircuit size={22} color="#818cf8" style={{ filter: 'drop-shadow(0 0 6px #6366f1)' }} />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            <span className="brand-text">
+              Agent<span className="brand-text-accent">Vise</span>
+            </span>
+            <span className="brand-badge">
+              AI PLATFORM
+            </span>
+          </div>
+        </Link>
         <div className="nav-links">
           {auth.role === 'CLIENT' ? (
             <>

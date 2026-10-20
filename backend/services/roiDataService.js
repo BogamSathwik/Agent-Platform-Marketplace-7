@@ -122,10 +122,11 @@ class RoiDataService {
         ja.automation_impact_percent,
         ja.projected_ai_hours_per_week,
         ja.agent_id,
-        a.AIA_AGENT_NAME,
-        a.TYPICAL_COST_PER_MONTH_USD,
-        a.FUNCTIONALITY_DESCRIPTION
+        COALESCE(r.AGENT_NAME, a.AIA_AGENT_NAME) as AIA_AGENT_NAME,
+        COALESCE(a.TYPICAL_COST_PER_MONTH_USD, 0) as TYPICAL_COST_PER_MONTH_USD,
+        COALESCE(r.AGENT_SUMMARY, a.FUNCTIONALITY_DESCRIPTION) as FUNCTIONALITY_DESCRIPTION
       FROM aia_job_role_ai_agents ja
+      LEFT JOIN AGENT_MASTER_REGISTRY r ON ja.agent_id = r.ID
       LEFT JOIN AIA_AGENT a ON ja.agent_id = a.AIA_AGENT_ID
       WHERE ja.job_role_id = ?
       LIMIT 1

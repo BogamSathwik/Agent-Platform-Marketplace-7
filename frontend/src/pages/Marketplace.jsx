@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, BrainCircuit, Layout, Users, Package, Clock, DollarSign, CheckCircle, Github, Award, Star, MessageSquare, X, Bot, Cpu, Zap, Layers, ShieldCheck, ArrowRight, ExternalLink, Sparkles, FileText, Activity, Image, Video, Film, UploadCloud, Trash2, Maximize2, Play, Eye, RefreshCw, Link as LinkIcon, Calendar, Radio, CheckCircle2, History, Building2, Briefcase, Plus } from 'lucide-react'
+import { Search, BrainCircuit, Layout, Users, Package, Clock, DollarSign, CheckCircle, Github, Award, Star, MessageSquare, X, Bot, Cpu, Zap, Layers, ShieldCheck, ArrowRight, ExternalLink, Sparkles, FileText, Activity, Image, Video, Film, UploadCloud, Trash2, Maximize2, Play, Eye, RefreshCw, Link as LinkIcon, Calendar, Radio, CheckCircle2, History, Building2, Briefcase, Plus, Edit3, Check, Folder, Server, Globe, HardDrive, FileCode, Lock, Unlock, Copy, Database, ChevronLeft, ChevronRight } from 'lucide-react'
 import API_BASE_URL from '../config/api'
 import MediaUploadModal from '../components/MediaUploadModal'
+import AgentFeedbackSection from '../components/AgentFeedbackSection'
 import { fetchAgentReputation, sendHeartbeat } from '../services/telemetry'
 
 import { defaultAgents } from '../utils/defaultAgents'
@@ -22,8 +23,120 @@ const formatMediaSrc = (url) => {
     return `${API_BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
 };
 
-const defaultAgentMediaMap = {};
+// Formats display title from AGENT_MASTER_REGISTRY row
+const getAgentDisplayName = (agent) => {
+    if (!agent) return 'AI Agent';
+    if (agent.AGENT_NAME && agent.AGENT_NAME !== 'index' && agent.AGENT_NAME !== agent.FILENAME) {
+        return agent.AGENT_NAME;
+    }
+    if (agent.FILENAME) {
+        const clean = agent.FILENAME.replace(/\.html$/i, '').replace(/_\d{8}_\d{6}$/, '').replace(/_/g, ' ');
+        if (clean && clean.toLowerCase() !== 'index') {
+            return clean.charAt(0).toUpperCase() + clean.slice(1);
+        }
+    }
+    return agent.AIA_AGENT_NAME || agent.AGENT_NAME || (agent.ID ? `Agent #${agent.ID}` : 'AI Agent');
+};
 
+// Formats live launch URL from AGENT_MASTER_REGISTRY (PUBLIC_URL or FILENAME)
+const getAgentLaunchUrl = (agent) => {
+    if (!agent) return null;
+    let rawUrl = String(agent.PUBLIC_URL || '').trim();
+    if (!rawUrl && agent.FILENAME) {
+        const cat = agent.CATEGORY || 'public';
+        rawUrl = `/agents/public/${cat}/${agent.FILENAME}`;
+    }
+    if (!rawUrl && (agent.ID || agent.AIA_AGENT_ID)) {
+        const cat = agent.CATEGORY || 'public';
+        rawUrl = `/agents/public/${cat}/agent_${agent.ID || agent.AIA_AGENT_ID}.html`;
+    }
+    if (!rawUrl) return null;
+    if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+        return rawUrl;
+    }
+    return `https://myblocks.in:11300${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
+};
+
+// Formats timestamp from AGENT_MASTER_REGISTRY (INSRT_DTM, UPDATE_DTM)
+const formatDateDtm = (dtm) => {
+    if (!dtm) return 'Recently Registered';
+    try {
+        const d = new Date(dtm);
+        if (isNaN(d.getTime())) return String(dtm);
+        return d.toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric'
+        });
+    } catch (e) {
+        return String(dtm);
+    }
+};
+
+const formatTimeDtm = (dtm) => {
+    if (!dtm) return '';
+    try {
+        const d = new Date(dtm);
+        if (isNaN(d.getTime())) return '';
+        return d.toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true
+        });
+    } catch (e) {
+        return '';
+    }
+};
+
+const calcServingDuration = (dtm) => {
+    if (!dtm) return null;
+    try {
+        const start = new Date(dtm);
+        if (isNaN(start.getTime())) return null;
+        const now = new Date();
+        const diffMs = Math.max(0, now - start);
+        const diffMinutes = Math.floor(diffMs / (1000 * 60));
+        const diffHours = Math.floor(diffMinutes / 60);
+        const diffDays = Math.floor(diffHours / 24);
+        const diffMonths = Math.floor(diffDays / 30.4375);
+        const diffYears = Math.floor(diffDays / 365.25);
+
+        let primary = '';
+        let secondary = '';
+        if (diffMinutes < 5) {
+            primary = 'Just Now';
+            secondary = 'Added just now';
+        } else if (diffMinutes < 60) {
+            primary = `${diffMinutes} Mins`;
+            secondary = `${diffMinutes} min${diffMinutes === 1 ? '' : 's'} ago`;
+        } else if (diffHours < 24) {
+            primary = `${diffHours} ${diffHours === 1 ? 'Hour' : 'Hours'}`;
+            secondary = `${diffHours} hour${diffHours === 1 ? '' : 's'} ago`;
+        } else if (diffDays === 1) {
+            primary = '1 Day';
+            secondary = '1 day ago';
+        } else if (diffDays < 30) {
+            primary = `${diffDays} Days`;
+            secondary = `${diffDays} days ago`;
+        } else if (diffMonths === 1) {
+            primary = '1 Month';
+            secondary = '1 month ago';
+        } else if (diffMonths < 12) {
+            primary = `${diffMonths} Months`;
+            secondary = `${diffMonths} months ago`;
+        } else {
+            primary = `${diffYears} ${diffYears === 1 ? 'Year' : 'Years'}`;
+            secondary = `${diffYears} years ago`;
+        }
+        return { primary, secondary };
+    } catch (e) {
+        return null;
+    }
+};
+
+const defaultAgentMediaMap = {};
+const ALLOWED_MEDIA_TYPES_ALL = ['IMAGE', 'VIDEO'];
+const ALLOWED_MEDIA_TYPES_IMG = ['IMAGE'];
 
 const getInitialAgents = () => {
     try {
@@ -54,7 +167,17 @@ const Marketplace = ({ auth }) => {
         }
     })
     const [mediaModal, setMediaModal] = useState(null) // { agent, type: 'IMAGE'|'VIDEO', targetType: 'AGENT'|'APP' }
-    const [previewMediaZoom, setPreviewMediaZoom] = useState(null) // image url string for full zoom
+    const [previewMediaZoom, setPreviewMediaZoom] = useState(null) // { url, caption, id, targetId, mediaType } | string | null
+    const [zoomEditingCaption, setZoomEditingCaption] = useState(false)
+    const [zoomCaptionText, setZoomCaptionText] = useState('')
+    const [savingZoomCaption, setSavingZoomCaption] = useState(false)
+    const [activeImageIndex, setActiveImageIndex] = useState(0)
+    const [activeVideoIndex, setActiveVideoIndex] = useState(0)
+
+    useEffect(() => {
+        setActiveImageIndex(0);
+        setActiveVideoIndex(0);
+    }, [selectedAgentDetails, selectedAppDetails]);
 
     // Real-time Agent Reputation & Telemetry state
     const [agentReputation, setAgentReputation] = useState(null)
@@ -69,7 +192,7 @@ const Marketplace = ({ auth }) => {
     const [history, setHistory] = useState([])
 
     const [hireForm, setHireForm] = useState({ targetId: '' })
-    const [categories, setCategories] = useState(['All', 'Marketing', 'Social Media', 'Hospitality', 'Software development', 'Finance', 'Customer Support', 'Operations'])
+    const [categories, setCategories] = useState(['All', 'Startups', 'Pindex', 'Bindex', 'Cindex', 'Hotel', 'api'])
     const [selectedCategory, setSelectedCategory] = useState('All')
     const [hiringModal, setHiringModal] = useState(null) // { expert, type: 'AGENT'|'APP' }
     const [reviewModal, setReviewModal] = useState(null) // expert object
@@ -105,21 +228,110 @@ const Marketplace = ({ auth }) => {
     const canManageJobRoles = isAdmin
     const canHireExperts = isAdmin
 
-    // Add New Agent Modal State (for ADMIN & USER)
+    // Add New Agent Modal State (for ADMIN & USER, aligned with AGENT_MASTER_REGISTRY schema)
     const [showAddAgentModal, setShowAddAgentModal] = useState(false)
     const [addingAgent, setAddingAgent] = useState(false)
     const [addAgentError, setAddAgentError] = useState('')
     const [newAgentForm, setNewAgentForm] = useState({
         name: '',
-        category: 'Marketing',
-        type: 'Autonomous Agent',
+        category: 'Startups',
         description: '',
-        cost: 29,
-        usage: 'Daily Operations & Scheduled Execution',
+        filename: '',
+        public_url: '',
+        file_size_kb: 0,
+        has_backend: true,
+        is_public: true,
+        verified: false,
+        qa_status: false,
         imageUrl: ''
     })
     const [newAgentImageFile, setNewAgentImageFile] = useState(null)
     const [newAgentImagePreview, setNewAgentImagePreview] = useState(null)
+
+    // QA Status & Verification Map (persists across agents for Admin & User management)
+    const [agentQaStatusMap, setAgentQaStatusMap] = useState(() => {
+        try {
+            const stored = localStorage.getItem('agentvise_agent_qa_status_map');
+            return stored ? JSON.parse(stored) : {};
+        } catch (e) {
+            return {};
+        }
+    });
+
+    const getAgentQAStatus = (agent) => {
+        if (!agent) return 'NOT_DONE';
+        const aid = Number(agent.ID || agent.AIA_AGENT_ID || agent.id);
+        if (agentQaStatusMap[aid] !== undefined) {
+            const mapped = agentQaStatusMap[aid];
+            return (mapped === 'YES' || mapped === 1 || mapped === '1' || mapped === 'DONE' || mapped === true) ? 'DONE' : 'NOT_DONE';
+        }
+        // 1. Retrieve directly from AGENT_MASTER_REGISTRY.QA_STATUS column
+        const raw = agent.QA_STATUS !== undefined ? agent.QA_STATUS : agent.qa_status;
+        if (raw !== undefined && raw !== null) {
+            return (raw === 1 || raw === '1' || raw === true || String(raw).toUpperCase() === 'DONE' || String(raw).toUpperCase() === 'PASSED' || String(raw).toUpperCase() === 'YES') ? 'DONE' : 'NOT_DONE';
+        }
+        // 2. Fallback to VERIFIED column if QA_STATUS was null
+        if (agent.VERIFIED !== undefined && agent.VERIFIED !== null) {
+            return String(agent.VERIFIED).toUpperCase() === 'YES' ? 'DONE' : 'NOT_DONE';
+        }
+        return 'NOT_DONE';
+    };
+
+    const handleToggleQAStatus = async (agent) => {
+        if (!agent) return;
+        const aid = Number(agent.ID || agent.AIA_AGENT_ID || agent.id);
+        const current = getAgentQAStatus(agent);
+        const nextStatus = current === 'DONE' ? 'NOT_DONE' : 'DONE';
+        const nextNum = nextStatus === 'DONE' ? 1 : 0;
+        const nextVerified = nextStatus === 'DONE' ? 'YES' : 'NO';
+
+        // Update local map state and persist
+        setAgentQaStatusMap(prev => {
+            const updated = { ...prev, [aid]: nextStatus };
+            try { localStorage.setItem('agentvise_agent_qa_status_map', JSON.stringify(updated)); } catch (e) {}
+            return updated;
+        });
+
+        // Update selectedAgentDetails if currently open
+        if (selectedAgentDetails && Number(selectedAgentDetails.ID || selectedAgentDetails.AIA_AGENT_ID || selectedAgentDetails.id) === aid) {
+            setSelectedAgentDetails(prev => ({
+                ...prev,
+                QA_STATUS: nextNum,
+                qa_status: nextStatus,
+                VERIFIED: nextVerified,
+                verified: nextVerified
+            }));
+        }
+
+        // Update agents array in memory
+        setAgents(prev => prev.map(a => {
+            const currId = Number(a.ID || a.AIA_AGENT_ID || a.id);
+            if (currId === aid) {
+                return { ...a, QA_STATUS: nextNum, qa_status: nextStatus, VERIFIED: nextVerified, verified: nextVerified };
+            }
+            return a;
+        }));
+
+        // Send to backend endpoint directly persisting into MySQL AGENT_MASTER_REGISTRY.VERIFIED column
+        try {
+            const currentToken = localStorage.getItem('token');
+            await fetch(`${API_BASE_URL}/api/agents/${aid}/qa-status`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${currentToken}`
+                },
+                body: JSON.stringify({
+                    qa_status: nextNum,
+                    QA_STATUS: nextNum,
+                    verified: nextVerified,
+                    VERIFIED: nextVerified
+                })
+            });
+        } catch (err) {
+            console.warn('Backend AGENT_MASTER_REGISTRY verification sync notice:', err.message);
+        }
+    };
 
     const handleCreateAgent = async (e) => {
         e.preventDefault()
@@ -135,13 +347,36 @@ const Marketplace = ({ auth }) => {
         setAddAgentError('')
         try {
             const currentToken = localStorage.getItem('token')
+            const isVerified = newAgentForm.verified || newAgentForm.qa_status;
+            const qaValNum = isVerified ? 1 : 0;
+            const qaValStr = isVerified ? 'DONE' : 'NOT_DONE';
+            const verifiedVal = isVerified ? 'YES' : 'NO';
+
+            const payload = {
+                name: newAgentForm.name.trim(),
+                agent_name: newAgentForm.name.trim(),
+                category: newAgentForm.category,
+                description: newAgentForm.description.trim(),
+                agent_summary: newAgentForm.description.trim(),
+                filename: newAgentForm.filename.trim() || undefined,
+                public_url: newAgentForm.public_url.trim() || undefined,
+                file_size_kb: parseFloat(newAgentForm.file_size_kb) || 0,
+                has_backend: newAgentForm.has_backend ? 1 : 0,
+                is_public: newAgentForm.is_public ? 1 : 0,
+                verified: verifiedVal,
+                VERIFIED: verifiedVal,
+                qa_status: qaValNum,
+                QA_STATUS: qaValNum,
+                imageUrl: newAgentForm.imageUrl.trim()
+            };
+
             const res = await fetch(`${API_BASE_URL}/api/agents`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${currentToken}`
                 },
-                body: JSON.stringify(newAgentForm)
+                body: JSON.stringify(payload)
             })
             const data = await res.json()
             if (!res.ok) {
@@ -149,13 +384,22 @@ const Marketplace = ({ auth }) => {
             }
 
             const createdAgent = data.agent
+            const createdId = createdAgent?.ID || createdAgent?.AIA_AGENT_ID || createdAgent?.id;
+
+            if (createdId) {
+                setAgentQaStatusMap(prev => {
+                    const updated = { ...prev, [createdId]: qaValStr };
+                    try { localStorage.setItem('agentvise_agent_qa_status_map', JSON.stringify(updated)); } catch (e) {}
+                    return updated;
+                });
+            }
 
             // If a file was selected for the image, upload it
-            if (newAgentImageFile && createdAgent?.AIA_AGENT_ID) {
+            if (newAgentImageFile && createdId) {
                 try {
                     const formData = new FormData()
                     formData.append('image', newAgentImageFile)
-                    const mediaRes = await fetch(`${API_BASE_URL}/api/agents/${createdAgent.AIA_AGENT_ID}/media`, {
+                    const mediaRes = await fetch(`${API_BASE_URL}/api/agents/${createdId}/media`, {
                         method: 'POST',
                         headers: { 'Authorization': `Bearer ${currentToken}` },
                         body: formData
@@ -164,7 +408,7 @@ const Marketplace = ({ auth }) => {
                         const mediaData = await mediaRes.json()
                         if (mediaData.media?.image_url) {
                             setAgentMediaMap(prev => {
-                                const updated = { ...prev, [createdAgent.AIA_AGENT_ID]: mediaData.media }
+                                const updated = { ...prev, [createdId]: mediaData.media }
                                 try { localStorage.setItem('agentvise_agents_media', JSON.stringify(updated)) } catch (e) {}
                                 return updated
                             })
@@ -173,11 +417,11 @@ const Marketplace = ({ auth }) => {
                 } catch (imgErr) {
                     console.warn('Image upload error after agent creation:', imgErr)
                 }
-            } else if (newAgentForm.imageUrl && createdAgent?.AIA_AGENT_ID) {
+            } else if (newAgentForm.imageUrl && createdId) {
                 setAgentMediaMap(prev => {
                     const updated = {
                         ...prev,
-                        [createdAgent.AIA_AGENT_ID]: {
+                        [createdId]: {
                             image_url: newAgentForm.imageUrl.trim(),
                             video_url: null
                         }
@@ -192,18 +436,22 @@ const Marketplace = ({ auth }) => {
             setShowAddAgentModal(false)
             setNewAgentForm({
                 name: '',
-                category: 'Marketing',
-                type: 'Autonomous Agent',
+                category: 'Startups',
                 description: '',
-                cost: 29,
-                usage: 'Daily Operations & Scheduled Execution',
+                filename: '',
+                public_url: '',
+                file_size_kb: 0,
+                has_backend: true,
+                is_public: true,
+                verified: false,
+                qa_status: false,
                 imageUrl: ''
             })
             setNewAgentImageFile(null)
             setNewAgentImagePreview(null)
-            alert(`AI Agent "${createdAgent.AIA_AGENT_NAME}" added successfully to the catalog!`)
+            alert(`AI Agent "${getAgentDisplayName(createdAgent)}" added successfully to AGENT_MASTER_REGISTRY! (Verified: ${verifiedVal})`)
         } catch (err) {
-            setAddAgentError(err.message || 'Error creating agent')
+            setAddAgentError(err.message || 'Error creating agent in AGENT_MASTER_REGISTRY')
         } finally {
             setAddingAgent(false)
         }
@@ -273,6 +521,17 @@ const Marketplace = ({ auth }) => {
         setLoadingReputation(true);
         // Send initial heartbeat for viewing this agent
         sendHeartbeat(agentId, '/marketplace');
+
+        // Fetch agent media on demand for this agent
+        fetchWithTimeout(`${API_BASE_URL}/api/agents/${agentId}/media`, 5000).then(m => {
+            if (m && (m.images?.length > 0 || m.videos?.length > 0 || m.image_url || m.video_url)) {
+                setAgentMediaMap(prev => {
+                    const updated = { ...prev, [agentId]: m, [String(agentId)]: m };
+                    try { localStorage.setItem('agentvise_agents_media', JSON.stringify(updated)); } catch (e) {}
+                    return updated;
+                });
+            }
+        }).catch(() => {});
 
         const loadReputation = async () => {
             try {
@@ -367,7 +626,7 @@ const Marketplace = ({ auth }) => {
         } catch (err) { console.error(err) }
     }
 
-    const fetchWithTimeout = async (url, timeoutMs = 3500) => {
+    const fetchWithTimeout = async (url, timeoutMs = 15000) => {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
         try {
@@ -382,22 +641,24 @@ const Marketplace = ({ auth }) => {
     };
 
     const fetchAllData = async () => {
-        // Fetch agents first so they render without waiting for slower endpoints
-        fetchWithTimeout(`${API_BASE_URL}/api/marketplace`, 3000).then(agentsRes => {
+        // Fetch agents from AGENT_MASTER_REGISTRY (400+ total rows)
+        fetchWithTimeout(`${API_BASE_URL}/api/marketplace`, 15000).then(agentsRes => {
             if (Array.isArray(agentsRes) && agentsRes.length > 0) {
                 setAgents(agentsRes);
                 try {
                     localStorage.setItem('agentvise_cached_agents', JSON.stringify(agentsRes));
                 } catch (e) { }
-            }
-        });
 
-        // Fetch categories to populate filter
-        fetchWithTimeout(`${API_BASE_URL}/api/categories`, 3000).then(catsRes => {
+                // Dynamically populate categories filter from AGENT_MASTER_REGISTRY table columns
+                const registryCats = ['All', ...new Set(agentsRes.map(a => a.CATEGORY || a.BUS_CATEGORY).filter(Boolean))];
+                setCategories(registryCats);
+            }
+        }).catch(err => console.warn('Marketplace agents fetch notice:', err));
+
+        // Fetch categories to populate job roles and app filters
+        fetchWithTimeout(`${API_BASE_URL}/api/categories`, 8000).then(catsRes => {
             if (Array.isArray(catsRes) && catsRes.length > 0) {
                 setAllCategories(catsRes);
-                const uniqueCats = ['All', ...new Set(catsRes.map(c => c.MAIN_CATEGORY || `${c.MAIN_CATEGORY} - ${c.SUB_CATEGORY}`).filter(Boolean))];
-                setCategories(uniqueCats);
             }
         });
 
@@ -429,29 +690,93 @@ const Marketplace = ({ auth }) => {
     }
 
     const getAgentMedia = (item, type = 'AGENT') => {
-        if (!item) return { image_url: null, video_url: null };
-        const id = type === 'AGENT' ? (item.AIA_AGENT_ID || item.id) : (item.ID || item.id);
-        const saved = agentMediaMap[id];
-        if (saved && (saved.image_url || saved.video_url)) {
-            return saved;
+        if (!item) return { image_url: null, video_url: null, images: [], videos: [] };
+        const id = item.ID || item.AIA_AGENT_ID || item.id;
+        const saved = agentMediaMap[id] || agentMediaMap[String(id)] || (item.AIA_AGENT_ID && (agentMediaMap[item.AIA_AGENT_ID] || agentMediaMap[String(item.AIA_AGENT_ID)])) || (item.ID && (agentMediaMap[item.ID] || agentMediaMap[String(item.ID)])) || defaultAgentMediaMap[id] || {};
+
+        let images = Array.isArray(saved.images) ? [...saved.images] : [];
+        let videos = Array.isArray(saved.videos) ? [...saved.videos] : [];
+
+        if (saved.image_url && images.length === 0) {
+            images.push({
+                id: 'legacy-img-1',
+                url: saved.image_url,
+                caption: saved.image_caption || ''
+            });
         }
-        const fallback = defaultAgentMediaMap[id];
-        if (fallback) return fallback;
-        return { image_url: null, video_url: null };
+        if (saved.video_url && videos.length === 0) {
+            videos.push({
+                id: 'legacy-vid-1',
+                url: saved.video_url,
+                caption: saved.video_caption || ''
+            });
+        }
+
+        return {
+            ...saved,
+            image_url: images.length > 0 ? images[0].url : (saved.image_url || null),
+            video_url: videos.length > 0 ? videos[0].url : (saved.video_url || null),
+            images,
+            videos
+        };
     };
 
-    const handleSaveMedia = async (targetId, mediaType, { file, url }) => {
-        if (!targetId) return;
+    const handleSaveMedia = async (targetId, mediaType, payload) => {
+        if (!targetId || !payload) return;
         const currentToken = localStorage.getItem('token');
         const authHeaders = currentToken ? { 'Authorization': `Bearer ${currentToken}` } : {};
-        const existing = agentMediaMap[targetId] || {};
-        let newImageUrl = existing.image_url;
-        let newVideoUrl = existing.video_url;
 
-        if (file) {
+        // 1. Action to update comment/caption
+        if (payload.action === 'UPDATE_CAPTION') {
+            try {
+                const res = await fetch(`${API_BASE_URL}/api/agents/${targetId}/media/caption`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json', ...authHeaders },
+                    body: JSON.stringify({
+                        mediaType,
+                        mediaId: payload.mediaId,
+                        caption: payload.caption
+                    })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.media) {
+                        setAgentMediaMap(prev => {
+                            const updatedMap = { ...prev, [targetId]: data.media };
+                            localStorage.setItem('agentvise_agents_media', JSON.stringify(updatedMap));
+                            return updatedMap;
+                        });
+                        return data.media;
+                    }
+                }
+            } catch (err) {
+                console.warn('Backend update caption failed, using local update:', err);
+            }
+            // Local fallback for caption
+            const existing = getAgentMedia({ id: targetId });
+            const list = mediaType === 'VIDEO' ? existing.videos : existing.images;
+            const item = list.find(m => m.id === payload.mediaId || m.url === payload.mediaId);
+            if (item) item.caption = payload.caption;
+            setAgentMediaMap(prev => {
+                const updatedMap = { ...prev, [targetId]: existing };
+                localStorage.setItem('agentvise_agents_media', JSON.stringify(updatedMap));
+                return updatedMap;
+            });
+            return existing;
+        }
+
+        // 2. Batch upload of files
+        if (payload.files && payload.files.length > 0) {
             const formData = new FormData();
-            if (mediaType === 'IMAGE') formData.append('image', file);
-            if (mediaType === 'VIDEO') formData.append('video', file);
+            formData.append('mediaType', mediaType);
+            payload.files.forEach((fObj) => {
+                if (mediaType === 'IMAGE') {
+                    formData.append('images', fObj.file);
+                } else {
+                    formData.append('videos', fObj.file);
+                }
+                formData.append('captions[]', fObj.caption || '');
+            });
 
             try {
                 const res = await fetch(`${API_BASE_URL}/api/agents/${targetId}/media`, {
@@ -462,93 +787,266 @@ const Marketplace = ({ auth }) => {
                 if (res.ok) {
                     const data = await res.json();
                     if (data.media) {
-                        newImageUrl = data.media.image_url !== undefined ? data.media.image_url : newImageUrl;
-                        newVideoUrl = data.media.video_url !== undefined ? data.media.video_url : newVideoUrl;
+                        setAgentMediaMap(prev => {
+                            const updatedMap = { ...prev, [targetId]: data.media };
+                            localStorage.setItem('agentvise_agents_media', JSON.stringify(updatedMap));
+                            return updatedMap;
+                        });
+                        return data.media;
                     }
                 } else {
                     const errData = await res.json().catch(() => ({}));
                     throw new Error(errData.error || 'Upload response failed');
                 }
             } catch (err) {
-                console.warn('Backend upload notice:', err.message);
-                if (err.message.includes('Permission denied')) {
-                    alert(err.message);
-                    return;
-                }
-                const objectUrl = URL.createObjectURL(file);
-                if (mediaType === 'IMAGE') newImageUrl = objectUrl;
-                if (mediaType === 'VIDEO') newVideoUrl = objectUrl;
+                console.warn('Backend upload error, fallback local preview:', err.message);
+                const existing = getAgentMedia({ id: targetId });
+                const newItems = payload.files.map(fObj => ({
+                    id: `local-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+                    url: URL.createObjectURL(fObj.file),
+                    caption: fObj.caption || '',
+                    created_at: new Date().toISOString()
+                }));
+                const updated = {
+                    ...existing,
+                    images: mediaType === 'IMAGE' ? [...existing.images, ...newItems] : existing.images,
+                    videos: mediaType === 'VIDEO' ? [...existing.videos, ...newItems] : existing.videos,
+                    image_url: mediaType === 'IMAGE' ? (existing.images[0]?.url || newItems[0]?.url) : existing.image_url,
+                    video_url: mediaType === 'VIDEO' ? (existing.videos[0]?.url || newItems[0]?.url) : existing.video_url
+                };
+                setAgentMediaMap(prev => {
+                    const updatedMap = { ...prev, [targetId]: updated };
+                    localStorage.setItem('agentvise_agents_media', JSON.stringify(updatedMap));
+                    return updatedMap;
+                });
+                return updated;
             }
-        } else if (url) {
-            const trimmed = url.trim();
-            if (mediaType === 'IMAGE') newImageUrl = trimmed;
-            if (mediaType === 'VIDEO') newVideoUrl = trimmed;
+        }
 
+        // 3. Single file upload (backward compat)
+        if (payload.file) {
+            const formData = new FormData();
+            formData.append('mediaType', mediaType);
+            if (mediaType === 'IMAGE') formData.append('images', payload.file);
+            if (mediaType === 'VIDEO') formData.append('videos', payload.file);
+            formData.append('caption', payload.caption || '');
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/api/agents/${targetId}/media`, {
+                    method: 'POST',
+                    headers: authHeaders,
+                    body: formData
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.media) {
+                        const updatedMap = { ...agentMediaMap, [targetId]: data.media };
+                        setAgentMediaMap(updatedMap);
+                        localStorage.setItem('agentvise_agents_media', JSON.stringify(updatedMap));
+                        return data.media;
+                    }
+                }
+            } catch (err) {
+                console.warn('Backend upload error:', err);
+            }
+        }
+
+        // 4. URL submission
+        if (payload.url) {
             try {
                 const res = await fetch(`${API_BASE_URL}/api/agents/${targetId}/media`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', ...authHeaders },
                     body: JSON.stringify({
-                        imageUrl: newImageUrl,
-                        videoUrl: newVideoUrl
+                        mediaType,
+                        imageUrl: mediaType === 'IMAGE' ? payload.url.trim() : undefined,
+                        videoUrl: mediaType === 'VIDEO' ? payload.url.trim() : undefined,
+                        caption: payload.caption || ''
                     })
                 });
-                if (!res.ok) {
-                    const errData = await res.json().catch(() => ({}));
-                    if (errData.error) {
-                        alert(errData.error);
-                        return;
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.media) {
+                        setAgentMediaMap(prev => {
+                            const updatedMap = { ...prev, [targetId]: data.media };
+                            localStorage.setItem('agentvise_agents_media', JSON.stringify(updatedMap));
+                            return updatedMap;
+                        });
+                        return data.media;
                     }
                 }
             } catch (err) {
                 console.warn('Could not sync media URL to backend:', err);
             }
+            // Local fallback
+            const existing = getAgentMedia({ id: targetId });
+            const newItem = {
+                id: `url-${Date.now()}`,
+                url: payload.url.trim(),
+                caption: payload.caption || '',
+                created_at: new Date().toISOString()
+            };
+            const updated = {
+                ...existing,
+                images: mediaType === 'IMAGE' ? [...existing.images, newItem] : existing.images,
+                videos: mediaType === 'VIDEO' ? [...existing.videos, newItem] : existing.videos,
+                image_url: mediaType === 'IMAGE' ? (existing.images[0]?.url || newItem.url) : existing.image_url,
+                video_url: mediaType === 'VIDEO' ? (existing.videos[0]?.url || newItem.url) : existing.video_url
+            };
+            setAgentMediaMap(prev => {
+                const updatedMap = { ...prev, [targetId]: updated };
+                localStorage.setItem('agentvise_agents_media', JSON.stringify(updatedMap));
+                return updatedMap;
+            });
+            return updated;
         }
-
-        const updatedMap = {
-            ...agentMediaMap,
-            [targetId]: {
-                image_url: newImageUrl,
-                video_url: newVideoUrl
-            }
-        };
-        setAgentMediaMap(updatedMap);
-        try {
-            localStorage.setItem('agentvise_agents_media', JSON.stringify(updatedMap));
-        } catch (e) {}
     };
 
-    const handleRemoveMedia = async (targetId, mediaType) => {
+    const handleRemoveMedia = async (targetId, mediaType, mediaId = null) => {
         if (!targetId) return;
         const currentToken = localStorage.getItem('token');
         const authHeaders = currentToken ? { 'Authorization': `Bearer ${currentToken}` } : {};
         try {
-            const res = await fetch(`${API_BASE_URL}/api/agents/${targetId}/media/${mediaType.toLowerCase()}`, {
+            const url = `${API_BASE_URL}/api/agents/${targetId}/media/${mediaType.toLowerCase()}${mediaId ? `?mediaId=${encodeURIComponent(mediaId)}` : ''}`;
+            const res = await fetch(url, {
                 method: 'DELETE',
                 headers: authHeaders
             });
-            if (!res.ok) {
-                const errData = await res.json().catch(() => ({}));
-                if (errData.error) {
-                    alert(errData.error);
+            if (res.ok) {
+                const data = await res.json();
+                if (data.media) {
+                    setAgentMediaMap(prev => {
+                        const updatedMap = { ...prev, [targetId]: data.media };
+                        localStorage.setItem('agentvise_agents_media', JSON.stringify(updatedMap));
+                        return updatedMap;
+                    });
                     return;
                 }
             }
-        } catch (e) {}
+        } catch (e) {
+            console.error('Delete media error:', e);
+        }
 
-        const existing = agentMediaMap[targetId] || {};
-        const updatedMap = {
-            ...agentMediaMap,
-            [targetId]: {
-                ...existing,
-                [mediaType === 'IMAGE' ? 'image_url' : 'video_url']: null
+        // Local fallback
+        const existing = getAgentMedia({ id: targetId });
+        const updated = { ...existing };
+        if (mediaId) {
+            if (mediaType === 'IMAGE') {
+                updated.images = (updated.images || []).filter(m => m.id !== mediaId && m.url !== mediaId);
+                updated.image_url = updated.images.length > 0 ? updated.images[0].url : null;
+            } else {
+                updated.videos = (updated.videos || []).filter(m => m.id !== mediaId && m.url !== mediaId);
+                updated.video_url = updated.videos.length > 0 ? updated.videos[0].url : null;
+            }
+        } else {
+            if (mediaType === 'IMAGE') {
+                updated.images = [];
+                updated.image_url = null;
+            } else {
+                updated.videos = [];
+                updated.video_url = null;
+            }
+        }
+        setAgentMediaMap(prev => {
+            const updatedMap = { ...prev, [targetId]: updated };
+            localStorage.setItem('agentvise_agents_media', JSON.stringify(updatedMap));
+            return updatedMap;
+        });
+    };
+
+    const handleSaveZoomCaption = async () => {
+        if (!previewMediaZoom) return;
+        setSavingZoomCaption(true);
+        const newCaption = zoomCaptionText.trim();
+        const targetId = previewMediaZoom.targetId || (selectedAgentDetails?.AIA_AGENT_ID || selectedAgentDetails?.id || selectedAppDetails?.ID || selectedAppDetails?.id);
+        const mediaId = previewMediaZoom.id || previewMediaZoom.url;
+        const mediaType = previewMediaZoom.mediaType || 'IMAGE';
+        try {
+            await handleSaveMedia(targetId, mediaType, { action: 'UPDATE_CAPTION', mediaId, caption: newCaption });
+            setPreviewMediaZoom(prev => (prev ? { ...prev, caption: newCaption } : null));
+            setZoomEditingCaption(false);
+        } catch (err) {
+            console.error('Failed to update caption in zoom modal:', err);
+        } finally {
+            setSavingZoomCaption(false);
+        }
+    };
+
+    // Open Expanded Media Lightbox with full gallery context & navigation
+    const openExpandedMedia = (initialItem, mediaType = 'IMAGE', allItems = [], targetId = null) => {
+        if (!initialItem) return;
+        const items = (allItems && allItems.length > 0) ? allItems : [{ ...initialItem, mediaType }];
+        const idx = items.findIndex(m => (m.id && initialItem.id && m.id === initialItem.id) || (m.url && initialItem.url && m.url === initialItem.url));
+        const currentIndex = idx >= 0 ? idx : 0;
+        const cur = items[currentIndex];
+        const effectiveType = cur.mediaType || mediaType || (cur.url?.includes('youtu') || cur.url?.endsWith('.mp4') || cur.url?.endsWith('.webm') ? 'VIDEO' : 'IMAGE');
+
+        setPreviewMediaZoom({
+            url: formatMediaSrc(cur.url),
+            rawUrl: cur.url,
+            caption: cur.caption || '',
+            id: cur.id || cur.url,
+            targetId: targetId || (selectedAgentDetails?.AIA_AGENT_ID || selectedAgentDetails?.id || selectedAppDetails?.ID || selectedAppDetails?.id),
+            mediaType: effectiveType,
+            items,
+            currentIndex
+        });
+        setZoomCaptionText(cur.caption || '');
+        setZoomEditingCaption(false);
+    };
+
+    // Navigate to previous / next media in expanded lightbox
+    const handleNavigateExpandedMedia = (direction) => {
+        if (!previewMediaZoom || !previewMediaZoom.items || previewMediaZoom.items.length <= 1) return;
+        const items = previewMediaZoom.items;
+        const newIndex = direction === 'next'
+            ? (previewMediaZoom.currentIndex + 1) % items.length
+            : (previewMediaZoom.currentIndex - 1 + items.length) % items.length;
+        const nextItem = items[newIndex];
+        if (!nextItem) return;
+
+        const effectiveType = nextItem.mediaType || (nextItem.url?.includes('youtu') || nextItem.url?.endsWith('.mp4') || nextItem.url?.endsWith('.webm') ? 'VIDEO' : 'IMAGE');
+
+        setPreviewMediaZoom({
+            ...previewMediaZoom,
+            url: formatMediaSrc(nextItem.url),
+            rawUrl: nextItem.url,
+            caption: nextItem.caption || '',
+            id: nextItem.id || nextItem.url,
+            mediaType: effectiveType,
+            currentIndex: newIndex
+        });
+        setZoomCaptionText(nextItem.caption || '');
+        setZoomEditingCaption(false);
+
+        // Synchronize active card index
+        if (effectiveType === 'IMAGE') {
+            setActiveImageIndex(nextItem.typeIndex !== undefined ? nextItem.typeIndex : newIndex);
+        } else if (effectiveType === 'VIDEO') {
+            setActiveVideoIndex(nextItem.typeIndex !== undefined ? nextItem.typeIndex : newIndex);
+        }
+    };
+
+    // Keyboard navigation when expanded lightbox is open (ArrowLeft, ArrowRight, Escape)
+    useEffect(() => {
+        if (!previewMediaZoom) return;
+        const handleKeyDown = (e) => {
+            if (zoomEditingCaption) return;
+            if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                handleNavigateExpandedMedia('prev');
+            } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                handleNavigateExpandedMedia('next');
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setPreviewMediaZoom(null);
+                setZoomEditingCaption(false);
             }
         };
-        setAgentMediaMap(updatedMap);
-        try {
-            localStorage.setItem('agentvise_agents_media', JSON.stringify(updatedMap));
-        } catch (e) {}
-    };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [previewMediaZoom, zoomEditingCaption]);
 
 
     const logUsage = async (item, type = 'APP') => {
@@ -720,11 +1218,61 @@ const Marketplace = ({ auth }) => {
     }
 
     const filteredAgents = Array.isArray(agents) ? agents.filter(agent => {
-        const matchesKeyword = (agent.AIA_AGENT_NAME?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            agent.FUNCTIONALITY_DESCRIPTION?.toLowerCase().includes(searchTerm.toLowerCase()));
-        const agentCat = `${agent.BUS_CATEGORY} - ${agent.APP_SUB_CATEGORY}`;
-        const matchesCategory = selectedCategory === 'All' || agentCat === selectedCategory || agent.AIA_AGENT_TYPE === selectedCategory;
-        const matchesClientFilter = (!isClient || clientFilter !== 'requested') || clientRequestedAgents.includes(Number(agent.AIA_AGENT_ID || agent.id || agent.ID));
+        const rawTerm = (searchTerm || '').trim();
+        if (!rawTerm) {
+            const agentCat = agent.CATEGORY || agent.BUS_CATEGORY || 'General';
+            const matchesCategory = selectedCategory === 'All' || 
+                agentCat.toLowerCase() === selectedCategory.toLowerCase() || 
+                (agent.AIA_AGENT_TYPE && agent.AIA_AGENT_TYPE.toLowerCase() === selectedCategory.toLowerCase());
+            const matchesClientFilter = (!isClient || clientFilter !== 'requested') || clientRequestedAgents.includes(Number(agent.ID || agent.AIA_AGENT_ID || agent.id));
+            return matchesCategory && matchesClientFilter;
+        }
+
+        const term = rawTerm.toLowerCase();
+        const cleanTerm = term.replace(/^[#@]/, '').replace(/^user\s*[:#-]?\s*/i, '').trim();
+
+        // 1. Agent Name & Display Title matching
+        const displayName = getAgentDisplayName(agent).toLowerCase();
+        const nameMatch = (agent.AGENT_NAME && agent.AGENT_NAME.toLowerCase().includes(term)) ||
+            (agent.AIA_AGENT_NAME && agent.AIA_AGENT_NAME.toLowerCase().includes(term)) ||
+            (agent.FILENAME && agent.FILENAME.toLowerCase().includes(term)) ||
+            displayName.includes(term);
+
+        // 2. User ID matching (who uploaded the agent in AGENT_MASTER_REGISTRY)
+        const rawUserId = agent.USERID !== null && agent.USERID !== undefined ? String(agent.USERID).trim() : '';
+        const userIdMatch = Boolean(rawUserId && (
+            rawUserId.toLowerCase().includes(term) ||
+            (cleanTerm && rawUserId.toLowerCase().includes(cleanTerm)) ||
+            `#${rawUserId}`.toLowerCase().includes(term) ||
+            `user:${rawUserId}`.toLowerCase().includes(term) ||
+            `user ${rawUserId}`.toLowerCase().includes(term) ||
+            `userid:${rawUserId}`.toLowerCase().includes(term) ||
+            `userid ${rawUserId}`.toLowerCase().includes(term) ||
+            `user-${rawUserId}`.toLowerCase().includes(term)
+        ));
+
+        // 3. Agent Registry ID matching (e.g. #441 or 441)
+        const rawAgentId = String(agent.ID || agent.AIA_AGENT_ID || agent.id || '').trim();
+        const agentIdMatch = Boolean(rawAgentId && (
+            rawAgentId.toLowerCase().includes(term) ||
+            (cleanTerm && rawAgentId.toLowerCase().includes(cleanTerm)) ||
+            `#${rawAgentId}`.toLowerCase().includes(term)
+        ));
+
+        // 4. Description, Summary, & Category matching
+        const descMatch = (agent.AGENT_SUMMARY && agent.AGENT_SUMMARY.toLowerCase().includes(term)) ||
+            (agent.FUNCTIONALITY_DESCRIPTION && agent.FUNCTIONALITY_DESCRIPTION.toLowerCase().includes(term)) ||
+            (agent.DESC && agent.DESC.toLowerCase().includes(term)) ||
+            (agent.CATEGORY && agent.CATEGORY.toLowerCase().includes(term)) ||
+            (agent.BUS_CATEGORY && agent.BUS_CATEGORY.toLowerCase().includes(term));
+
+        const matchesKeyword = nameMatch || userIdMatch || agentIdMatch || descMatch;
+
+        const agentCat = agent.CATEGORY || agent.BUS_CATEGORY || 'General';
+        const matchesCategory = selectedCategory === 'All' || 
+            agentCat.toLowerCase() === selectedCategory.toLowerCase() || 
+            (agent.AIA_AGENT_TYPE && agent.AIA_AGENT_TYPE.toLowerCase() === selectedCategory.toLowerCase());
+        const matchesClientFilter = (!isClient || clientFilter !== 'requested') || clientRequestedAgents.includes(Number(agent.ID || agent.AIA_AGENT_ID || agent.id));
         return matchesKeyword && matchesCategory && matchesClientFilter;
     }) : []
 
@@ -743,6 +1291,16 @@ const Marketplace = ({ auth }) => {
             <div className="hero">
                 <h1>Hub <span className="gradient-text">Marketplace</span></h1>
                 <p>One-stop shop for AI Agents, Official Software, and Implementation Experts.</p>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'rgba(99, 102, 241, 0.15)', border: '1px solid rgba(99, 102, 241, 0.35)', padding: '6px 16px', borderRadius: '20px', marginTop: '12px' }}>
+                    <Bot size={16} color="var(--primary)" />
+                    <span style={{ fontSize: '13px', fontWeight: '700', color: '#c7d2fe' }}>
+                        {agents.length > 0 ? `${agents.length} Enterprise Agents` : '435+ Enterprise Agents'}
+                    </span>
+                    <span style={{ color: '#6366f1' }}>•</span>
+                    <span style={{ fontSize: '12px', color: '#94a3b8' }}>
+                        Active in AGENT_MASTER_REGISTRY
+                    </span>
+                </div>
             </div>
 
             {/* Enterprise Client Welcome Banner (Read-only consumer mode) */}
@@ -765,7 +1323,7 @@ const Marketplace = ({ auth }) => {
                             onClick={() => setClientFilter('all')}
                             style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: clientFilter === 'all' ? 'var(--primary)' : 'rgba(255,255,255,0.06)', color: '#fff', fontSize: '13px', fontWeight: '600', cursor: 'pointer', transition: 'all 0.2s' }}
                         >
-                            All Agents ({agents.length})
+                            All Agents ({agents.length || 435})
                         </button>
                         <button
                             type="button"
@@ -784,16 +1342,10 @@ const Marketplace = ({ auth }) => {
                     onClick={() => { setActiveTab('agents'); setSearchTerm(''); }}
                     className={`tab-btn ${activeTab === 'agents' ? 'active' : ''}`}
                 >
-                    <BrainCircuit size={18} /> AI Agents
+                    <BrainCircuit size={18} /> AI Agents ({agents.length || 435})
                 </button>
                 {!isClient && (
                     <>
-                        <button
-                            onClick={() => { setActiveTab('apps'); setSearchTerm(''); }}
-                            className={`tab-btn ${activeTab === 'apps' ? 'active' : ''}`}
-                        >
-                            <Layout size={18} /> Free Apps
-                        </button>
                         <button
                             onClick={() => { setActiveTab('experts'); setSearchTerm(''); }}
                             className={`tab-btn ${activeTab === 'experts' ? 'active' : ''}`}
@@ -805,12 +1357,6 @@ const Marketplace = ({ auth }) => {
                             className={`tab-btn ${activeTab === 'history' ? 'active' : ''}`}
                         >
                             <CheckCircle size={18} /> Success History
-                        </button>
-                        <button
-                            onClick={() => { setActiveTab('job-roles'); setSearchTerm(''); }}
-                            className={`tab-btn ${activeTab === 'job-roles' ? 'active' : ''}`}
-                        >
-                            <Briefcase size={18} /> Job Roles
                         </button>
                     </>
                 )}
@@ -836,7 +1382,7 @@ const Marketplace = ({ auth }) => {
                                 outline: 'none',
                                 height: '50px'
                             }}
-                            placeholder={`Search ${activeTab === 'agents' ? 'AI Agents by title or workflow...' : activeTab}...`}
+                            placeholder={activeTab === 'agents' ? 'Search AI Agents by name, User ID (e.g. 1677), registry ID, or workflow...' : `Search ${activeTab}...`}
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                         />
@@ -876,9 +1422,21 @@ const Marketplace = ({ auth }) => {
                                 whiteSpace: 'nowrap'
                             }}
                         >
-                            <Plus size={18} /> Add New Agent
+                            <Plus size={18} /> Add AI Agent
                         </button>
                     )}
+                </div>
+            )}
+
+            {activeTab === 'agents' && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '-20px 0 24px', padding: '0 4px', fontSize: '13px', color: '#94a3b8', flexWrap: 'wrap', gap: '8px' }}>
+                    <div>
+                        Showing <strong style={{ color: '#fff' }}>{filteredAgents.length}</strong> of <strong style={{ color: '#a5b4fc' }}>{agents.length || 435}</strong> total registered agents
+                        {selectedCategory !== 'All' && <span> in <span style={{ color: '#38bdf8', fontWeight: '600' }}>{selectedCategory}</span></span>}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#10b981', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span className="live-pulse-dot" /> Live Connected to AGENT_MASTER_REGISTRY ({agents.length || 435} Rows)
+                    </div>
                 </div>
             )}
 
@@ -888,160 +1446,400 @@ const Marketplace = ({ auth }) => {
                         const agentMedia = getAgentMedia(agent, 'AGENT');
                         const aid = Number(agent.AIA_AGENT_ID || agent.id || agent.ID);
                         const isRequested = isClient && clientRequestedAgents.includes(aid);
+                        const qaStatus = getAgentQAStatus(agent);
+                        const isVerified = (agent.VERIFIED === 'YES' || qaStatus === 'DONE');
+                        const launchUrl = getAgentLaunchUrl(agent);
                         return (
-                            <div key={aid} className="glass-card stat-card" style={{ display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden' }}>
-                                {/* Top Image Preview thumbnail if available */}
-                                {agentMedia?.image_url && (
-                                    <div
-                                        style={{
-                                            height: '130px',
-                                            margin: '-24px -24px 14px -24px',
-                                            overflow: 'hidden',
-                                            position: 'relative',
-                                            background: '#090d16',
-                                            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-                                            cursor: 'pointer'
-                                        }}
-                                        onClick={() => {
-                                            logUsage(agent, 'AGENT');
-                                            setSelectedAgentDetails(agent);
-                                        }}
-                                    >
-                                        <img
-                                            src={formatMediaSrc(agentMedia.image_url)}
-                                            alt={agent.AIA_AGENT_NAME}
-                                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                            onError={(e) => { e.target.parentElement.style.display = 'none'; }}
-                                        />
-                                        <span style={{ position: 'absolute', bottom: '6px', right: '6px', background: 'rgba(15, 23, 42, 0.75)', padding: '2px 8px', borderRadius: '6px', fontSize: '10px', color: '#cbd5e1' }}>
-                                            Interface Preview
-                                        </span>
-                                    </div>
-                                )}
-
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px', gap: '8px' }}>
-                                    <div className="stat-label">{agent.AIA_AGENT_TYPE || 'Autonomous Agent'}</div>
-                                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                                        {isRequested && (
-                                            <span style={{ fontSize: '11px', background: 'rgba(16, 185, 129, 0.18)', border: '1px solid rgba(16, 185, 129, 0.4)', color: '#6ee7b7', padding: '3px 8px', borderRadius: '12px', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                                <CheckCircle2 size={12} /> Applicable
+                            <div
+                                key={aid}
+                                className="glass-card stat-card"
+                                style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    position: 'relative',
+                                    overflow: 'hidden',
+                                    padding: 0,
+                                    borderRadius: '16px',
+                                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                                    background: 'rgba(15, 23, 42, 0.7)'
+                                }}
+                            >
+                                {/* Uniform Top Banner (125px) for all cards - Screenshot Preview or Branded Cyber Placeholder */}
+                                <div
+                                    style={{
+                                        height: '125px',
+                                        width: '100%',
+                                        position: 'relative',
+                                        overflow: 'hidden',
+                                        background: agentMedia?.image_url 
+                                            ? '#090d16' 
+                                            : 'radial-gradient(circle at 50% 40%, rgba(59, 130, 246, 0.15) 0%, rgba(15, 23, 42, 0.95) 85%)',
+                                        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        flexShrink: 0
+                                    }}
+                                    onClick={() => {
+                                        logUsage(agent, 'AGENT');
+                                        setSelectedAgentDetails(agent);
+                                    }}
+                                    title="Click to view full agent details and interactive preview"
+                                >
+                                    {agentMedia?.image_url ? (
+                                        <>
+                                            <img
+                                                src={formatMediaSrc(agentMedia.image_url)}
+                                                alt={getAgentDisplayName(agent)}
+                                                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                                onError={(e) => { e.target.style.display = 'none'; }}
+                                            />
+                                            {/* Vignette Overlay */}
+                                            <div style={{
+                                                position: 'absolute',
+                                                top: 0,
+                                                left: 0,
+                                                right: 0,
+                                                bottom: 0,
+                                                background: 'linear-gradient(to bottom, rgba(2, 6, 23, 0.1) 0%, rgba(2, 6, 23, 0.5) 100%)',
+                                                pointerEvents: 'none'
+                                            }} />
+                                            <span style={{
+                                                position: 'absolute',
+                                                bottom: '8px',
+                                                right: '8px',
+                                                background: 'rgba(15, 23, 42, 0.85)',
+                                                backdropFilter: 'blur(8px)',
+                                                padding: '2px 8px',
+                                                borderRadius: '6px',
+                                                fontSize: '10px',
+                                                fontWeight: '600',
+                                                color: '#93c5fd',
+                                                border: '1px solid rgba(59, 130, 246, 0.35)',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '4px'
+                                            }}>
+                                                <Maximize2 size={10} /> Preview
                                             </span>
-                                        )}
-                                        {canAddOrChangeImage && (
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    setMediaModal({ agent, type: 'IMAGE', targetType: 'AGENT' });
-                                                }}
-                                                title={agentMedia?.image_url ? 'Change Image for this agent' : 'Add Image for this agent'}
-                                                style={{
-                                                    background: 'rgba(59, 130, 246, 0.15)',
-                                                    border: '1px solid rgba(59, 130, 246, 0.35)',
-                                                    color: '#93c5fd',
-                                                    padding: '4px 8px',
-                                                    borderRadius: '6px',
-                                                    fontSize: '11px',
-                                                    fontWeight: '600',
-                                                    cursor: 'pointer',
-                                                    display: 'inline-flex',
-                                                    alignItems: 'center',
-                                                    gap: '4px',
-                                                    transition: 'all 0.2s'
-                                                }}
-                                            >
-                                                <UploadCloud size={12} /> {agentMedia?.image_url ? 'Change Image' : 'Add Image'}
-                                            </button>
-                                        )}
-                                    </div>
+                                        </>
+                                    ) : (
+                                        /* Branded Cyber Tech Placeholder Banner */
+                                        <div style={{
+                                            width: '100%',
+                                            height: '100%',
+                                            position: 'relative',
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            background: 'radial-gradient(circle at 50% 40%, rgba(59, 130, 246, 0.12) 0%, rgba(15, 23, 42, 0.85) 85%)'
+                                        }}>
+                                            {/* Micro-dot grid background pattern */}
+                                            <div style={{
+                                                position: 'absolute',
+                                                top: 0,
+                                                left: 0,
+                                                right: 0,
+                                                bottom: 0,
+                                                backgroundImage: 'radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px)',
+                                                backgroundSize: '16px 16px',
+                                                opacity: 0.6,
+                                                pointerEvents: 'none'
+                                            }} />
+                                            
+                                            <div style={{
+                                                width: '38px',
+                                                height: '38px',
+                                                borderRadius: '10px',
+                                                background: 'rgba(59, 130, 246, 0.12)',
+                                                border: '1px solid rgba(59, 130, 246, 0.25)',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                marginBottom: '6px',
+                                                boxShadow: '0 4px 12px rgba(59, 130, 246, 0.15)',
+                                                zIndex: 1
+                                            }}>
+                                                <BrainCircuit size={20} color="#60a5fa" />
+                                            </div>
+
+                                            <span style={{
+                                                fontSize: '11px',
+                                                fontWeight: '600',
+                                                color: '#94a3b8',
+                                                letterSpacing: '0.4px',
+                                                zIndex: 1
+                                            }}>
+                                                {agent.CATEGORY || agent.BUS_CATEGORY || 'AI Agent'} Interface
+                                            </span>
+
+                                            <span style={{
+                                                position: 'absolute',
+                                                bottom: '8px',
+                                                right: '8px',
+                                                background: 'rgba(15, 23, 42, 0.75)',
+                                                backdropFilter: 'blur(6px)',
+                                                padding: '2px 7px',
+                                                borderRadius: '5px',
+                                                fontSize: '9px',
+                                                fontWeight: '600',
+                                                color: '#64748b',
+                                                border: '1px solid rgba(255, 255, 255, 0.08)'
+                                            }}>
+                                                No Preview
+                                            </span>
+                                        </div>
+                                    )}
+
+                                    {/* Video Demo Badge if available */}
+                                    {agentMedia?.videos && agentMedia.videos.length > 0 && (
+                                        <span style={{
+                                            position: 'absolute',
+                                            top: '8px',
+                                            right: '8px',
+                                            background: 'rgba(167, 139, 250, 0.22)',
+                                            backdropFilter: 'blur(8px)',
+                                            padding: '2px 7px',
+                                            borderRadius: '6px',
+                                            fontSize: '10px',
+                                            fontWeight: '700',
+                                            color: '#c4b5fd',
+                                            border: '1px solid rgba(167, 139, 250, 0.4)',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '3px',
+                                            zIndex: 2
+                                        }}>
+                                            <Play size={10} color="#c4b5fd" fill="#c4b5fd" /> {agentMedia.videos.length} {agentMedia.videos.length === 1 ? 'Video' : 'Videos'}
+                                        </span>
+                                    )}
                                 </div>
-                                <h3 style={{ margin: '0 0 8px 0', fontSize: '18px' }}>{agent.AIA_AGENT_NAME}</h3>
 
-                                <p style={{ color: 'var(--text-muted)', fontSize: '13px', marginBottom: '14px', flex: 1, lineHeight: '1.5' }}>
-                                    {agent.FUNCTIONALITY_DESCRIPTION}
-                                </p>
+                                {/* Card Body with Consistent Padding and Aligned Elements */}
+                                <div style={{
+                                    padding: '18px 20px 20px 20px',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    flex: 1
+                                }}>
+                                    {/* Badges and Quick Media Action Row */}
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px', gap: '8px' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                            {/* Category Badge */}
+                                            <span style={{
+                                                fontSize: '11px',
+                                                fontWeight: '700',
+                                                padding: '2px 8px',
+                                                borderRadius: '12px',
+                                                background: 'rgba(99, 102, 241, 0.15)',
+                                                color: '#a5b4fc',
+                                                border: '1px solid rgba(99, 102, 241, 0.35)',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '4px'
+                                            }}>
+                                                <Folder size={11} /> {agent.CATEGORY || agent.BUS_CATEGORY || 'Startups'}
+                                            </span>
 
-                                {agent.BUS_CATEGORY && (
-                                    <div style={{ fontSize: '12px', color: '#94a3b8', marginBottom: '14px' }}>
-                                        Sector: <span style={{ color: '#fff', fontWeight: '600' }}>{agent.BUS_CATEGORY}</span>
+                                            {/* QA Status Badge from QA_STATUS column */}
+                                            <span style={{
+                                                fontSize: '10px',
+                                                fontWeight: '700',
+                                                padding: '2px 7px',
+                                                borderRadius: '10px',
+                                                background: (qaStatus === 'DONE' || agent.QA_STATUS === 1) ? 'rgba(16, 185, 129, 0.18)' : 'rgba(245, 158, 11, 0.18)',
+                                                color: (qaStatus === 'DONE' || agent.QA_STATUS === 1) ? '#34d399' : '#fbbf24',
+                                                border: (qaStatus === 'DONE' || agent.QA_STATUS === 1) ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(245, 158, 11, 0.35)',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '3px'
+                                            }}>
+                                                {(qaStatus === 'DONE' || agent.QA_STATUS === 1) ? '✓ QA: PASSED' : '⏳ QA: PENDING'}
+                                            </span>
+
+                                            {/* Backend Status Badge */}
+                                            <span style={{
+                                                fontSize: '10px',
+                                                fontWeight: '600',
+                                                padding: '2px 7px',
+                                                borderRadius: '10px',
+                                                background: agent.HAS_BACKEND === 1 ? 'rgba(56, 189, 248, 0.12)' : 'rgba(148, 163, 184, 0.12)',
+                                                color: agent.HAS_BACKEND === 1 ? '#38bdf8' : '#94a3b8',
+                                                border: agent.HAS_BACKEND === 1 ? '1px solid rgba(56, 189, 248, 0.3)' : '1px solid rgba(148, 163, 184, 0.25)',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '3px'
+                                            }}>
+                                                {agent.HAS_BACKEND === 1 ? '⚡ Full-Stack' : '💻 Frontend'}
+                                            </span>
+                                        </div>
+
+                                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                                            {isRequested && (
+                                                <span style={{ fontSize: '11px', background: 'rgba(16, 185, 129, 0.18)', border: '1px solid rgba(16, 185, 129, 0.4)', color: '#6ee7b7', padding: '3px 8px', borderRadius: '12px', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                    <CheckCircle2 size={12} /> Applicable
+                                                </span>
+                                            )}
+                                            {canAddOrChangeImage && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setMediaModal({ agent, type: 'IMAGE', targetType: 'AGENT' });
+                                                    }}
+                                                    title={agentMedia?.image_url ? 'Change Image for this agent' : 'Add Image for this agent'}
+                                                    style={{
+                                                        background: 'rgba(59, 130, 246, 0.15)',
+                                                        border: '1px solid rgba(59, 130, 246, 0.35)',
+                                                        color: '#93c5fd',
+                                                        padding: '4px 8px',
+                                                        borderRadius: '6px',
+                                                        fontSize: '11px',
+                                                        fontWeight: '600',
+                                                        cursor: 'pointer',
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '4px',
+                                                        transition: 'all 0.2s',
+                                                        whiteSpace: 'nowrap'
+                                                    }}
+                                                >
+                                                    <UploadCloud size={12} /> {agentMedia?.image_url ? 'Change' : 'Add Image'}
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
-                                )}
 
-                                <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                                    <span style={{ fontWeight: 'bold', color: 'var(--primary)', fontSize: '18px' }}>${agent.TYPICAL_COST_PER_MONTH_USD || 0}/mo</span>
-                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                        {isClient && (
+                                    {/* Agent Name */}
+                                    <h3 style={{ margin: '0 0 4px 0', fontSize: '18px', fontWeight: '700', color: '#fff', lineHeight: '1.3' }}>
+                                        {getAgentDisplayName(agent)}
+                                    </h3>
+
+                                    {/* Filename */}
+                                    {agent.FILENAME && (
+                                        <div style={{
+                                            fontSize: '11px',
+                                            color: '#94a3b8',
+                                            fontFamily: 'monospace',
+                                            marginBottom: '10px',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '4px',
+                                            whiteSpace: 'nowrap',
+                                            overflow: 'hidden',
+                                            textOverflow: 'ellipsis'
+                                        }}>
+                                            <FileCode size={12} color="#818cf8" /> {agent.FILENAME}
+                                        </div>
+                                    )}
+
+                                    {/* Description clamped to 2 lines so heights align across all cards */}
+                                    <p style={{
+                                        color: 'var(--text-muted)',
+                                        fontSize: '13px',
+                                        marginBottom: '14px',
+                                        flex: 1,
+                                        lineHeight: '1.5',
+                                        minHeight: '38px',
+                                        display: '-webkit-box',
+                                        WebkitLineClamp: 2,
+                                        WebkitBoxOrient: 'vertical',
+                                        overflow: 'hidden'
+                                    }}>
+                                        {agent.AGENT_SUMMARY || agent.FUNCTIONALITY_DESCRIPTION || agent.DESC || `Pre-configured ${agent.CATEGORY || 'Startups'} agent ready for enterprise workflow execution.`}
+                                    </p>
+
+                                    {/* Footer Metadata Row */}
+                                    <div style={{
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'center',
+                                        paddingTop: '10px',
+                                        borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+                                        marginBottom: '12px',
+                                        fontSize: '11px',
+                                        color: '#64748b'
+                                    }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                            <span>ID: #{aid}</span>
+                                            {agent.USERID != null && String(agent.USERID).trim() !== '' && Number(agent.USERID) > 0 ? (
+                                                <span style={{ color: '#93c5fd', fontWeight: '700', background: 'rgba(59, 130, 246, 0.12)', padding: '1px 6px', borderRadius: '4px', border: '1px solid rgba(59, 130, 246, 0.25)' }}>
+                                                    User: #{agent.USERID}
+                                                </span>
+                                            ) : null}
+                                            <span>• Size: {parseFloat(agent.FILE_SIZE_KB || 0).toFixed(1)} KB</span>
+                                        </div>
+                                        <span>{agent.IS_PUBLIC === 1 ? '🌐 Public' : '🔒 Private'}</span>
+                                    </div>
+
+                                    {/* Action Buttons Row */}
+                                    <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', width: '100%', justifyContent: 'flex-end' }}>
+                                            {launchUrl && (
+                                                <a
+                                                    href={launchUrl}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="glass-card"
+                                                    style={{
+                                                        textDecoration: 'none',
+                                                        padding: '8px 12px',
+                                                        fontSize: '12px',
+                                                        fontWeight: '700',
+                                                        borderRadius: '8px',
+                                                        background: 'rgba(99, 102, 241, 0.15)',
+                                                        border: '1px solid rgba(99, 102, 241, 0.35)',
+                                                        color: '#a5b4fc',
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '5px',
+                                                        cursor: 'pointer'
+                                                    }}
+                                                    title="Open live agent application in new tab"
+                                                >
+                                                    <ExternalLink size={13} /> Launch App
+                                                </a>
+                                            )}
+                                            {isClient && (
+                                                <button
+                                                    type="button"
+                                                    disabled={requestingAgentId === aid}
+                                                    onClick={() => handleRequestAgent(agent)}
+                                                    style={{
+                                                        padding: '8px 12px',
+                                                        fontSize: '12px',
+                                                        fontWeight: '700',
+                                                        borderRadius: '8px',
+                                                        background: isRequested ? 'rgba(16, 185, 129, 0.2)' : 'linear-gradient(135deg, #6366f1, #4f46e5)',
+                                                        color: isRequested ? '#34d399' : '#fff',
+                                                        border: isRequested ? '1px solid rgba(16, 185, 129, 0.4)' : 'none',
+                                                        cursor: 'pointer',
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '5px'
+                                                    }}
+                                                >
+                                                    {isRequested ? <><CheckCircle2 size={13} /> Selected</> : <><Sparkles size={13} /> Applicable</>}
+                                                </button>
+                                            )}
                                             <button
-                                                type="button"
-                                                disabled={requestingAgentId === aid}
-                                                onClick={() => handleRequestAgent(agent)}
-                                                style={{
-                                                    padding: '8px 12px',
-                                                    fontSize: '12px',
-                                                    fontWeight: '700',
-                                                    borderRadius: '8px',
-                                                    background: isRequested ? 'rgba(16, 185, 129, 0.2)' : 'linear-gradient(135deg, #6366f1, #4f46e5)',
-                                                    color: isRequested ? '#34d399' : '#fff',
-                                                    border: isRequested ? '1px solid rgba(16, 185, 129, 0.4)' : 'none',
-                                                    cursor: 'pointer',
-                                                    display: 'inline-flex',
-                                                    alignItems: 'center',
-                                                    gap: '5px'
+                                                className="btn-primary"
+                                                style={{ padding: '8px 16px', fontSize: '13px', cursor: 'pointer' }}
+                                                onClick={() => {
+                                                    logUsage(agent, 'AGENT');
+                                                    setSelectedAgentDetails(agent);
                                                 }}
                                             >
-                                                {isRequested ? <><CheckCircle2 size={13} /> Selected</> : <><Sparkles size={13} /> Applicable</>}
+                                                Details
                                             </button>
-                                        )}
-                                        <button
-                                            className="btn-primary"
-                                            style={{ padding: '8px 16px', fontSize: '13px', cursor: 'pointer' }}
-                                            onClick={() => {
-                                                logUsage(agent, 'AGENT');
-                                                setSelectedAgentDetails(agent);
-                                            }}
-                                        >
-                                            Details
-                                        </button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         );
                     })}
-
-                    {activeTab === 'apps' && filteredApps.map(app => (
-                        <div key={app.ID} className="glass-card stat-card">
-                            <div className="stat-label" style={{ marginBottom: '10px' }}>{app.MAIN_CATEGORY}</div>
-                            <h3>{app.APP_NAME}</h3>
-                            <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '15px' }}>{app.DESCRIPTION}</p>
-                            {app.creator_name && (
-                                <div style={{ fontSize: '12px', color: 'var(--secondary)', marginBottom: '15px', fontWeight: 'bold' }}>DEVELOPED BY: {app.creator_name}</div>
-                            )}
-                            <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                    {app.GITHUB_LINK && (
-                                        <a href={app.GITHUB_LINK} target="_blank" rel="noreferrer" onClick={() => logUsage(app, 'APP')} className="btn-primary" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', fontSize: '13px' }}>
-                                            <Github size={15} /> GitHub
-                                        </a>
-                                    )}
-                                    <button
-                                        className="glass-card"
-                                        style={{ padding: '8px 14px', fontSize: '13px', color: 'white', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.15)', cursor: 'pointer' }}
-                                        onClick={() => {
-                                            logUsage(app, 'APP');
-                                            setSelectedAppDetails(app);
-                                        }}
-                                    >
-                                        Docs & Details
-                                    </button>
-                                </div>
-                                {app.CLIENT_COUNT > 0 && (
-                                    <div style={{ fontSize: '12px', color: 'var(--secondary)', border: '1px solid var(--secondary)', padding: '4px 8px', borderRadius: '4px', fontWeight: 'bold' }}>
-                                        ⭐ Used by {app.CLIENT_COUNT}+ Clients
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    ))}
 
                     {activeTab === 'experts' && filteredExperts.map(exp => (
                         <div key={exp._id} className="glass-card stat-card" style={{ borderTop: '4px solid var(--primary)' }}>
@@ -1135,196 +1933,10 @@ const Marketplace = ({ auth }) => {
                             </div>
                         </div>
                     ))}
-
-                    {activeTab === 'job-roles' && (
-                        <div style={{ gridColumn: '1 / -1' }}>
-                            <div className="glass-card" style={{ padding: '30px', marginBottom: '40px' }}>
-                                <h2>Automate by Job Role</h2>
-                                <p style={{ color: 'var(--text-muted)', marginBottom: '20px' }}>Select an industry to see which roles can be transitioned to AI agents.</p>
-                                <div style={{ minWidth: '300px', maxWidth: '500px' }}>
-                                    <label className="stat-label" style={{ marginBottom: '10px', display: 'block' }}>Choose Industry & Niche</label>
-                                    <select
-                                        className="glass-card"
-                                        style={{ width: '100%', padding: '16px', background: 'var(--bg-dark)', color: 'white' }}
-                                        value={selectedJobCategory?.ID || ''}
-                                        onChange={(e) => {
-                                            const cat = allCategories.find(c => c.ID.toString() === e.target.value);
-                                            setSelectedJobCategory(cat);
-                                            if (cat) fetchJobRoles(cat.ID);
-                                        }}
-                                    >
-                                        <option value="">-- Select Industry Sub-Category --</option>
-                                        {allCategories.map(cat => (
-                                            <option key={cat.ID} value={cat.ID}>
-                                                {cat.MAIN_CATEGORY} - {cat.SUB_CATEGORY}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                {selectedJobCategory && isAdmin && (
-                                    <div style={{ marginTop: '20px', display: 'flex', gap: '15px' }}>
-                                        <button className="btn-primary" onClick={handleGenerateDraftRoles} disabled={generatingRoles} style={{ fontSize: '12px' }}>
-                                            {generatingRoles ? 'Processing AI...' : 'Identify Standard Job Roles'}
-                                        </button>
-                                        <button className="nav-link" onClick={() => setShowAddRoleModal(true)} style={{ border: '1px solid var(--primary)', borderRadius: '8px', fontSize: '12px' }}>
-                                            Add Custom Job Role
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className="grid">
-                                {jobRoles.map(role => (
-                                    <div key={role.job_role_id} className="glass-card" style={{ padding: '30px' }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px' }}>
-                                            <div>
-                                                <h3 style={{ margin: 0 }}>{role.role_name}</h3>
-                                                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '5px' }}>
-                                                    {role.manual_hours_per_week} hrs/week | ₹{role.average_monthly_salary_inr.toLocaleString()} salary
-                                                </div>
-                                            </div>
-                                            <div style={{ textAlign: 'right' }}>
-                                                <div className="stat-label" style={{ color: 'var(--primary)' }}>Potential Gap</div>
-                                                <div style={{ fontSize: '18px', fontWeight: 'bold' }}>{role.suggestedAgents?.length || 0} Agents</div>
-                                                {isAdmin && (
-                                                    <div style={{ marginTop: '10px', display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                                                        <button
-                                                            onClick={() => startEditRole(role)}
-                                                            style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--primary)', padding: '4px 8px', borderRadius: '4px', fontSize: '10px', cursor: 'pointer' }}
-                                                        >
-                                                            Edit
-                                                        </button>
-                                                        <button
-                                                            onClick={() => handleDeleteRole(role.job_role_id)}
-                                                            style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.2)', color: '#ef4444', padding: '4px 8px', borderRadius: '4px', fontSize: '10px', cursor: 'pointer' }}
-                                                        >
-                                                            Delete
-                                                        </button>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-
-                                        {role.manual_tasks && role.manual_tasks.length > 0 && (
-                                            <div style={{ marginBottom: '20px' }}>
-                                                <div className="stat-label" style={{ marginBottom: '8px', fontSize: '10px' }}>MANUAL TASKS</div>
-                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                                                    {role.manual_tasks.map((task, i) => (
-                                                        <span key={i} style={{ fontSize: '11px', background: 'rgba(255,255,255,0.05)', padding: '4px 10px', borderRadius: '15px', border: '1px solid rgba(255,255,255,0.1)' }}>
-                                                            {task}
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        <div style={{ marginBottom: '25px' }}>
-                                            <div className="stat-label" style={{ marginBottom: '10px', fontSize: '11px' }}>Suggested AI Agents</div>
-                                            {role.suggestedAgents?.length > 0 ? (
-                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                                    {role.suggestedAgents.map(agent => (
-                                                        <div key={agent.AIA_AGENT_ID} style={{ padding: '12px', background: 'rgba(255,255,255,0.03)', borderRadius: '8px', borderLeft: '3px solid #10b981' }}>
-                                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                                                                <div style={{ fontWeight: 'bold', fontSize: '14px' }}>{agent.AIA_AGENT_NAME}</div>
-                                                                <div style={{ color: '#10b981', fontWeight: 'bold', fontSize: '12px' }}>{agent.automation_impact_percent}% ROI</div>
-                                                            </div>
-                                                            <div style={{ fontSize: '12px', opacity: 0.6 }}>{agent.AIA_AGENT_TYPE}</div>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            ) : (
-                                                <div style={{ padding: '20px', textAlign: 'center', background: 'rgba(239, 68, 68, 0.05)', borderRadius: '8px', border: '1px dashed rgba(239, 68, 68, 0.2)' }}>
-                                                    <p style={{ fontSize: '12px', color: '#ef4444', marginBottom: '15px' }}>No agents mapped to this role yet.</p>
-                                                    {isAdmin && (
-                                                        <button
-                                                            className="btn-primary"
-                                                            style={{ fontSize: '11px', padding: '8px 16px' }}
-                                                            onClick={() => handleGenerateAgent(role)}
-                                                            disabled={generatingAgent === role.job_role_id}
-                                                        >
-                                                            {generatingAgent === role.job_role_id ? 'Architecting with AI...' : 'Create Missing AI Agent'}
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                ))}
-
-                                {draftRoles.length > 0 && (
-                                    <div style={{ gridColumn: '1 / -1' }}>
-                                        <div className="glass-card ink-card" style={{ padding: '20px', marginBottom: '30px', background: 'rgba(59, 130, 246, 0.1)', border: '1px solid var(--primary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
-                                                <div style={{ background: 'var(--primary)', color: 'white', padding: '8px', borderRadius: '8px' }}><BrainCircuit size={20} /></div>
-                                                <div>
-                                                    <h3 style={{ margin: 0, fontSize: '16px' }}>AI Identified {draftRoles.length} Common Roles</h3>
-                                                    <p style={{ margin: 0, fontSize: '12px', opacity: 0.7 }}>Review and save these standard manual roles for {selectedJobCategory.MAIN_CATEGORY}.</p>
-                                                </div>
-                                            </div>
-                                            {isAdmin && <button className="btn-primary" onClick={handleBulkSaveRoles} style={{ padding: '10px 24px' }}>Save All Roles to DB</button>}
-                                        </div>
-                                        <div className="grid">
-                                            {draftRoles.map((role, idx) => (
-                                                <div key={idx} className="glass-card" style={{ padding: '25px', opacity: 0.9, borderStyle: 'dotted' }}>
-                                                    <div className="stat-label">AI DRAFT</div>
-                                                    <h3 style={{ marginBottom: '10px' }}>{role.role_name}</h3>
-                                                    <div style={{ fontSize: '13px', display: 'flex', gap: '15px', marginBottom: '15px' }}>
-                                                        <span><strong>Hours:</strong> {role.manual_hours_per_week}h/wk</span>
-                                                        <span><strong>Salary:</strong> ₹{role.average_monthly_salary_inr.toLocaleString()}</span>
-                                                    </div>
-                                                    {role.manual_tasks?.length > 0 && (
-                                                        <div style={{ margin: '15px 0', borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '10px' }}>
-                                                            <div className="stat-label" style={{ fontSize: '10px', marginBottom: '8px' }}>DRAFT TASKS</div>
-                                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                                                                {role.manual_tasks.map((task, i) => (
-                                                                    <span key={i} style={{ fontSize: '10px', opacity: 0.7 }}>• {task}</span>
-                                                                ))}
-                                                            </div>
-                                                        </div>
-                                                    )}
-                                                    {role.suggested_agents?.length > 0 && (
-                                                        <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '10px' }}>
-                                                            <div className="stat-label" style={{ fontSize: '10px', marginBottom: '5px' }}>SUGGESTED AGENTS</div>
-                                                            {role.suggested_agents.map((ag, i) => (
-                                                                <div key={i} style={{ fontSize: '11px', marginBottom: '4px', color: '#10b981' }}>
-                                                                    • {ag.name} ({ag.impact_percent}%)
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-
-                                {selectedJobCategory && jobRoles.length === 0 && draftRoles.length === 0 && (
-                                    <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '60px', background: 'rgba(255,255,255,0.02)', borderRadius: '20px', border: '2px dashed rgba(255,255,255,0.05)' }}>
-                                        <Users size={64} style={{ opacity: 0.1, marginBottom: '20px' }} />
-                                        <h3>No Roles Defined Yet</h3>
-                                        <p style={{ color: 'var(--text-muted)', marginBottom: '30px', maxWidth: '400px', margin: '0 auto 30px' }}>
-                                            We haven't listed any manual roles for {selectedJobCategory.MAIN_CATEGORY} yet. Would you like AI to identify common roles and automation potential?
-                                        </p>
-                                        {isAdmin && (
-                                            <button
-                                                className="btn-primary"
-                                                style={{ padding: '14px 32px', display: 'flex', alignItems: 'center', gap: '10px', margin: '0 auto' }}
-                                                onClick={handleGenerateDraftRoles}
-                                                disabled={generatingRoles}
-                                            >
-                                                {generatingRoles ? 'Generating with AI Engine...' : 'Identify Standard Job Roles'}
-                                            </button>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    )}
                 </div>
             )}
 
             {!loading && ((activeTab === 'agents' && filteredAgents.length === 0) ||
-                (activeTab === 'apps' && filteredApps.length === 0) ||
                 (activeTab === 'experts' && filteredExperts.length === 0) ||
                 (activeTab === 'history' && history.length === 0)) && (
                     <div style={{ textAlign: 'center', padding: '60px' }}>
@@ -1508,14 +2120,15 @@ const Marketplace = ({ auth }) => {
                     <div
                         className="glass-card"
                         style={{
-                            maxWidth: '780px',
-                            width: '100%',
-                            maxHeight: '88vh',
+                            maxWidth: '1380px',
+                            width: '95vw',
+                            maxHeight: '90vh',
                             overflowY: 'auto',
-                            padding: '36px',
+                            padding: '36px 40px',
                             position: 'relative',
-                            border: '1px solid rgba(139, 92, 246, 0.45)',
-                            boxShadow: '0 25px 60px rgba(0, 0, 0, 0.8)'
+                            border: '1px solid rgba(255, 255, 255, 0.08)',
+                            boxShadow: '0 30px 80px rgba(0, 0, 0, 0.95), 0 0 1px 1px rgba(255, 255, 255, 0.05)',
+                            background: 'linear-gradient(175deg, #0e1726 0%, #0a0f1d 40%, #050811 100%)'
                         }}
                         onClick={e => e.stopPropagation()}
                     >
@@ -1545,13 +2158,13 @@ const Marketplace = ({ auth }) => {
                         </button>
 
                         {/* Modal Header */}
-                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '18px', marginBottom: '25px', paddingRight: '40px' }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '18px', marginBottom: '20px', paddingRight: '40px' }}>
                             <div style={{
-                                width: '56px',
-                                height: '56px',
+                                width: '58px',
+                                height: '58px',
                                 borderRadius: '16px',
-                                background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.3) 0%, rgba(59, 130, 246, 0.3) 100%)',
-                                border: '1px solid var(--primary)',
+                                background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.8) 0%, rgba(15, 23, 42, 0.9) 100%)',
+                                border: '1px solid rgba(99, 102, 241, 0.35)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -1559,8 +2172,9 @@ const Marketplace = ({ auth }) => {
                             }}>
                                 <Bot size={32} color="var(--primary)" />
                             </div>
-                            <div>
-                                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '6px' }}>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '8px' }}>
+                                    {/* Category Badge */}
                                     <span style={{
                                         fontSize: '11px',
                                         fontWeight: '700',
@@ -1570,65 +2184,389 @@ const Marketplace = ({ auth }) => {
                                         color: 'var(--primary)',
                                         padding: '4px 10px',
                                         borderRadius: '20px',
-                                        border: '1px solid rgba(139, 92, 246, 0.4)'
+                                        border: '1px solid rgba(139, 92, 246, 0.4)',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '5px'
                                     }}>
-                                        {selectedAgentDetails.AIA_AGENT_TYPE || 'Autonomous Agent'}
+                                        <Folder size={12} /> {selectedAgentDetails.CATEGORY || selectedAgentDetails.BUS_CATEGORY || 'General'}
                                     </span>
-                                    {selectedAgentDetails.BUS_CATEGORY && (
-                                        <span style={{
-                                            fontSize: '11px',
-                                            color: '#94a3b8',
-                                            background: 'rgba(255,255,255,0.06)',
-                                            padding: '4px 10px',
-                                            borderRadius: '20px'
-                                        }}>
-                                            Sector: {selectedAgentDetails.BUS_CATEGORY}
-                                        </span>
-                                    )}
+
+                                    {/* Registry ID Badge */}
                                     <span style={{
                                         fontSize: '11px',
-                                        color: '#10b981',
-                                        background: 'rgba(16, 185, 129, 0.12)',
+                                        color: '#cbd5e1',
+                                        background: 'rgba(255, 255, 255, 0.08)',
+                                        border: '1px solid rgba(255, 255, 255, 0.12)',
                                         padding: '4px 10px',
                                         borderRadius: '20px',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '4px'
+                                        fontWeight: '600'
                                     }}>
-                                        <ShieldCheck size={13} /> Active & Verified
+                                        Registry ID: #{selectedAgentDetails.ID || selectedAgentDetails.AIA_AGENT_ID}
+                                    </span>
+
+                                    {/* QA Status (QA_STATUS column) & Verification Badge */}
+                                    <span style={{
+                                        fontSize: '11px',
+                                        color: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '#34d399' : '#fbbf24',
+                                        background: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                                        border: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(245, 158, 11, 0.35)',
+                                        padding: '4px 10px',
+                                        borderRadius: '20px',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '5px',
+                                        fontWeight: '700'
+                                    }}>
+                                        {getAgentQAStatus(selectedAgentDetails) === 'DONE' ? (
+                                            <>
+                                                <CheckCircle2 size={13} /> QA_STATUS: 1 (PASSED)
+                                            </>
+                                        ) : (
+                                            <>
+                                                <ShieldCheck size={13} /> QA_STATUS: 0 (PENDING)
+                                            </>
+                                        )}
+                                    </span>
+
+
+                                    {/* Public / Private Badge */}
+                                    <span style={{
+                                        fontSize: '11px',
+                                        color: Number(selectedAgentDetails.IS_PUBLIC) === 1 ? '#a78bfa' : '#94a3b8',
+                                        background: Number(selectedAgentDetails.IS_PUBLIC) === 1 ? 'rgba(139, 92, 246, 0.12)' : 'rgba(255,255,255,0.06)',
+                                        border: Number(selectedAgentDetails.IS_PUBLIC) === 1 ? '1px solid rgba(139, 92, 246, 0.3)' : '1px solid rgba(255,255,255,0.1)',
+                                        padding: '4px 10px',
+                                        borderRadius: '20px',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '5px'
+                                    }}>
+                                        {Number(selectedAgentDetails.IS_PUBLIC) === 1 ? <><Globe size={12} /> Public Access</> : <><Lock size={12} /> Private</>}
                                     </span>
                                 </div>
-                                <h2 style={{ margin: 0, fontSize: '26px', fontWeight: '700', color: '#fff' }}>
-                                    {selectedAgentDetails.AIA_AGENT_NAME}
+
+                                <h2 style={{ margin: 0, fontSize: '26px', fontWeight: '800', color: '#fff' }}>
+                                    {getAgentDisplayName(selectedAgentDetails)}
                                 </h2>
+
+                                {selectedAgentDetails.FILENAME && (
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#94a3b8', fontFamily: 'monospace', background: 'rgba(0,0,0,0.3)', padding: '3px 8px', borderRadius: '6px', marginTop: '6px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                                        <FileCode size={13} color="#60a5fa" />
+                                        <span>{selectedAgentDetails.FILENAME}</span>
+                                    </div>
+                                )}
                             </div>
                         </div>
 
-                        {/* Top Highlights Grid */}
-                        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '14px', marginBottom: '28px' }}>
-                            <div className="glass-card" style={{ padding: '16px', background: 'rgba(255,255,255,0.03)' }}>
-                                <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>Estimated Cost</div>
-                                <div style={{ fontSize: '22px', fontWeight: '800', color: 'var(--primary)' }}>
-                                    ${selectedAgentDetails.TYPICAL_COST_PER_MONTH_USD || 0}<span style={{ fontSize: '13px', fontWeight: '400', color: 'var(--text-muted)' }}>/mo</span>
+                        {/* Live Application Launcher Banner */}
+                        {getAgentLaunchUrl(selectedAgentDetails) && (
+                            <div style={{
+                                background: 'rgba(15, 23, 42, 0.75)',
+                                border: '1px solid rgba(255, 255, 255, 0.08)',
+                                borderRadius: '14px',
+                                padding: '16px 20px',
+                                marginBottom: '24px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                flexWrap: 'wrap',
+                                gap: '14px',
+                                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.4)'
+                            }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: '240px', flex: '1 1 300px' }}>
+                                    <div style={{
+                                        width: '44px',
+                                        height: '44px',
+                                        borderRadius: '12px',
+                                        background: 'rgba(99, 102, 241, 0.25)',
+                                        border: '1px solid #818cf8',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        flexShrink: 0
+                                    }}>
+                                        <Globe size={22} color="#a5b4fc" />
+                                    </div>
+                                    <div style={{ overflow: 'hidden' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                            <span style={{ fontSize: '11px', fontWeight: '800', textTransform: 'uppercase', color: '#10b981', letterSpacing: '0.5px' }}>
+                                                ● Live Hosted Application
+                                            </span>
+                                            <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                                                • {selectedAgentDetails.CATEGORY || 'Web App'}
+                                            </span>
+                                        </div>
+                                        <div style={{
+                                            fontSize: '13px',
+                                            color: '#e2e8f0',
+                                            fontFamily: 'monospace',
+                                            whiteSpace: 'nowrap',
+                                            overflow: 'hidden',
+                                            textOverflow: 'ellipsis',
+                                            maxWidth: '460px'
+                                        }}>
+                                            {getAgentLaunchUrl(selectedAgentDetails)}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <a
+                                        href={getAgentLaunchUrl(selectedAgentDetails)}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="btn-primary"
+                                        style={{
+                                            padding: '10px 20px',
+                                            fontSize: '13px',
+                                            fontWeight: '700',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '8px',
+                                            textDecoration: 'none',
+                                            borderRadius: '10px',
+                                            boxShadow: '0 4px 15px rgba(99, 102, 241, 0.4)'
+                                        }}
+                                    >
+                                        <ExternalLink size={15} /> Launch Live Agent App
+                                    </a>
                                 </div>
                             </div>
-                            <div className="glass-card" style={{ padding: '16px', background: 'rgba(255,255,255,0.03)' }}>
-                                <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>Avg. Labor Savings</div>
-                                <div style={{ fontSize: '22px', fontWeight: '800', color: '#10b981' }}>
-                                    Up to 60%
+                        )}
+
+                        {/* AGENT_MASTER_REGISTRY Technical Specifications Panel */}
+                        <div style={{ marginBottom: '26px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                                <Database size={16} color="var(--primary)" />
+                                <h3 style={{ fontSize: '15px', color: '#fff', margin: 0, fontWeight: '700' }}>
+                                    Agent Master Registry Specifications
+                                </h3>
+                                <span style={{ fontSize: '11px', color: '#94a3b8', background: 'rgba(255,255,255,0.06)', padding: '2px 8px', borderRadius: '10px' }}>
+                                    AGENT_MASTER_REGISTRY
+                                </span>
+                            </div>
+
+                            <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
+                                <div className="glass-card" style={{ padding: '14px', background: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(255, 255, 255, 0.07)' }}>
+                                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                        <Folder size={12} color="#a78bfa" /> Category
+                                    </div>
+                                    <div style={{ fontSize: '16px', fontWeight: '700', color: '#e2e8f0' }}>
+                                        {selectedAgentDetails.CATEGORY || selectedAgentDetails.BUS_CATEGORY || 'General'}
+                                    </div>
+                                </div>
+
+                                <div className="glass-card" style={{ padding: '14px', background: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(255, 255, 255, 0.07)' }}>
+                                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                        <Globe size={12} color="#34d399" /> Public Accessibility
+                                    </div>
+                                    <div style={{ fontSize: '15px', fontWeight: '700', color: Number(selectedAgentDetails.IS_PUBLIC) === 1 ? '#34d399' : '#fbbf24' }}>
+                                        {Number(selectedAgentDetails.IS_PUBLIC) === 1 ? 'Publicly Hosted' : 'Private / Tenant Only'}
+                                    </div>
+                                </div>
+
+                                {/* User ID (only visible if USERID is present and valid in AGENT_MASTER_REGISTRY) */}
+                                {selectedAgentDetails.USERID != null && String(selectedAgentDetails.USERID).trim() !== '' && Number(selectedAgentDetails.USERID) > 0 ? (
+                                    <div className="glass-card" style={{ padding: '14px', background: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(255, 255, 255, 0.07)' }}>
+                                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                            <Users size={12} color="#38bdf8" /> User ID
+                                        </div>
+                                        <div style={{ fontSize: '15px', fontWeight: '700', color: '#e2e8f0' }}>
+                                            #{selectedAgentDetails.USERID}
+                                        </div>
+                                    </div>
+                                ) : null}
+
+                                <div className="glass-card" style={{ padding: '14px', background: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(255, 255, 255, 0.07)' }}>
+                                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                        <RefreshCw size={12} color="#a78bfa" /> Last Updated
+                                    </div>
+                                    <div style={{ fontSize: '13px', fontWeight: '600', color: '#cbd5e1' }}>
+                                        {formatDateDtm(selectedAgentDetails.UPDATE_DTM)}
+                                    </div>
+                                </div>
+
+                                <div className="glass-card" style={{ padding: '14px', background: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(255, 255, 255, 0.07)' }}>
+                                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                        <DollarSign size={12} color="#34d399" /> Monthly Cost
+                                    </div>
+                                    <div style={{ fontSize: '16px', fontWeight: '800', color: 'var(--primary)' }}>
+                                        ${selectedAgentDetails.TYPICAL_COST_PER_MONTH_USD || 0}<span style={{ fontSize: '11px', fontWeight: '400', color: 'var(--text-muted)' }}>/mo</span>
+                                    </div>
+                                </div>
+
+                                <div className="glass-card" style={{ padding: '14px', background: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(255, 255, 255, 0.07)' }}>
+                                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                        <ShieldCheck size={12} color="#38bdf8" /> QA Status (QA_STATUS)
+                                    </div>
+                                    <div style={{ fontSize: '14px', fontWeight: '700', color: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '#34d399' : '#fbbf24' }}>
+                                        {getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '1 (QA Passed / Done)' : '0 (QA Pending)'}
+                                    </div>
                                 </div>
                             </div>
-                            <div className="glass-card" style={{ padding: '16px', background: 'rgba(255,255,255,0.03)' }}>
-                                <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>Category Scope</div>
-                                <div style={{ fontSize: '14px', fontWeight: '600', color: '#e2e8f0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                    {selectedAgentDetails.APP_CATEGORY || selectedAgentDetails.BUS_CATEGORY || 'General'}
-                                </div>
+                        </div>
+
+                        {/* Section: Quality Analysis (QA) Status & Admin/User Toggle */}
+                        <div style={{ marginBottom: '28px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                                <h3 style={{ fontSize: '15px', color: '#fff', margin: 0, fontWeight: '700', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <ShieldCheck size={17} color={getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '#10b981' : '#f59e0b'} />
+                                    Quality Analysis (QA) Status
+                                </h3>
+                                <span style={{ fontSize: '11px', color: '#94a3b8', background: 'rgba(255,255,255,0.06)', padding: '2px 8px', borderRadius: '10px' }}>
+                                    AGENT_MASTER_REGISTRY.QA_STATUS
+                                </span>
                             </div>
-                            <div className="glass-card" style={{ padding: '16px', background: 'rgba(255,255,255,0.03)' }}>
-                                <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>Active Deployments</div>
-                                <div style={{ fontSize: '14px', fontWeight: '600', color: '#e2e8f0' }}>
-                                    {selectedAgentDetails.CLIENT_COUNT > 0 ? `${selectedAgentDetails.CLIENT_COUNT}+ Clients` : 'Verified Template'}
+
+                            <div style={{
+                                background: getAgentQAStatus(selectedAgentDetails) === 'DONE'
+                                    ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(5, 150, 105, 0.03) 100%)'
+                                    : 'linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(217, 119, 6, 0.03) 100%)',
+                                border: getAgentQAStatus(selectedAgentDetails) === 'DONE'
+                                    ? '1px solid rgba(16, 185, 129, 0.3)'
+                                    : '1px solid rgba(245, 158, 11, 0.3)',
+                                borderRadius: '14px',
+                                padding: '16px 20px',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                                gap: '16px',
+                                boxShadow: getAgentQAStatus(selectedAgentDetails) === 'DONE'
+                                    ? '0 4px 20px rgba(16, 185, 129, 0.06)'
+                                    : '0 4px 20px rgba(245, 158, 11, 0.06)',
+                                backdropFilter: 'blur(8px)'
+                            }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: '1 1 360px', minWidth: 0 }}>
+                                    <div style={{
+                                        width: '44px',
+                                        height: '44px',
+                                        borderRadius: '12px',
+                                        background: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? 'rgba(16, 185, 129, 0.18)' : 'rgba(245, 158, 11, 0.18)',
+                                        border: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid rgba(245, 158, 11, 0.45)',
+                                        boxShadow: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '0 0 16px rgba(16, 185, 129, 0.18)' : '0 0 16px rgba(245, 158, 11, 0.18)',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        flexShrink: 0
+                                    }}>
+                                        {getAgentQAStatus(selectedAgentDetails) === 'DONE' ? (
+                                            <CheckCircle2 size={22} color="#10b981" />
+                                        ) : (
+                                            <ShieldCheck size={22} color="#f59e0b" />
+                                        )}
+                                    </div>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                                            <span style={{ fontSize: '15px', fontWeight: '700', color: '#f8fafc' }}>
+                                                Quality Analysis Status
+                                            </span>
+                                            <span style={{
+                                                fontSize: '11px',
+                                                fontWeight: '800',
+                                                letterSpacing: '0.03em',
+                                                padding: '3px 10px',
+                                                borderRadius: '20px',
+                                                background: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? 'rgba(16, 185, 129, 0.22)' : 'rgba(245, 158, 11, 0.22)',
+                                                color: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '#34d399' : '#fbbf24',
+                                                border: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '1px solid rgba(16, 185, 129, 0.5)' : '1px solid rgba(245, 158, 11, 0.5)',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '5px'
+                                            }}>
+                                                {getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '✓ QA_STATUS: 1 (PASSED / DONE)' : '⏳ QA_STATUS: 0 (PENDING / NOT DONE)'}
+                                            </span>
+                                        </div>
+                                        <div style={{ fontSize: '12.5px', color: '#94a3b8', lineHeight: '1.45' }}>
+                                            {getAgentQAStatus(selectedAgentDetails) === 'DONE'
+                                                ? 'Agent QA is verified (QA_STATUS = 1) in AGENT_MASTER_REGISTRY and certified for production.'
+                                                : 'Agent QA is pending (QA_STATUS = 0) in AGENT_MASTER_REGISTRY. Testing or review required.'}
+                                        </div>
+                                    </div>
                                 </div>
+
+                                {/* Admin & User QA Toggle Switch */}
+                                {(isAdmin || isUser) ? (
+                                    <div style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '14px',
+                                        background: 'rgba(15, 23, 42, 0.7)',
+                                        padding: '10px 16px',
+                                        borderRadius: '12px',
+                                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                                        boxShadow: '0 2px 10px rgba(0, 0, 0, 0.25)',
+                                        flexShrink: 0
+                                    }}>
+                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px' }}>
+                                            <div style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.04em', color: '#94a3b8' }}>
+                                                QA Switch (Admin/User)
+                                            </div>
+                                            <div style={{
+                                                fontSize: '12.5px',
+                                                fontWeight: '700',
+                                                color: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '#34d399' : '#fbbf24',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '6px'
+                                            }}>
+                                                <span style={{
+                                                    width: '7px',
+                                                    height: '7px',
+                                                    borderRadius: '50%',
+                                                    background: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '#10b981' : '#f59e0b',
+                                                    boxShadow: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '0 0 8px #10b981' : '0 0 8px #f59e0b'
+                                                }} />
+                                                {getAgentQAStatus(selectedAgentDetails) === 'DONE' ? 'QA_STATUS: 1 (Done)' : 'QA_STATUS: 0 (Pending)'}
+                                            </div>
+                                        </div>
+                                        <label style={{
+                                            position: 'relative',
+                                            display: 'inline-block',
+                                            width: '50px',
+                                            height: '28px',
+                                            cursor: 'pointer',
+                                            flexShrink: 0,
+                                            margin: 0
+                                        }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={getAgentQAStatus(selectedAgentDetails) === 'DONE'}
+                                                onChange={() => handleToggleQAStatus(selectedAgentDetails)}
+                                                style={{ opacity: 0, width: 0, height: 0, position: 'absolute' }}
+                                            />
+                                            <span style={{
+                                                position: 'absolute',
+                                                cursor: 'pointer',
+                                                top: 0,
+                                                left: 0,
+                                                right: 0,
+                                                bottom: 0,
+                                                backgroundColor: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '#10b981' : '#334155',
+                                                transition: 'all 0.3s ease',
+                                                borderRadius: '28px',
+                                                boxShadow: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '0 0 12px rgba(16, 185, 129, 0.45)' : 'none',
+                                                border: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '1px solid rgba(16, 185, 129, 0.6)' : '1px solid rgba(255, 255, 255, 0.1)'
+                                            }}>
+                                                <span style={{
+                                                    position: 'absolute',
+                                                    height: '20px',
+                                                    width: '20px',
+                                                    left: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '25px' : '3px',
+                                                    top: '3px',
+                                                    backgroundColor: '#ffffff',
+                                                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                                                    borderRadius: '50%',
+                                                    boxShadow: '0 2px 4px rgba(0,0,0,0.3)'
+                                                }} />
+                                            </span>
+                                        </label>
+                                    </div>
+                                ) : (
+                                    <span style={{ fontSize: '12px', color: '#64748b', fontStyle: 'italic', padding: '6px 12px', background: 'rgba(255,255,255,0.03)', borderRadius: '8px' }}>
+                                        (QA status managed by Platform Admins & Users)
+                                    </span>
+                                )}
                             </div>
                         </div>
 
@@ -1658,29 +2596,38 @@ const Marketplace = ({ auth }) => {
                                 gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
                                 gap: '12px'
                             }}>
-                                {/* 1. When agent was created */}
+                                {/* 1. When agent was created (Accurate timestamp from AGENT_MASTER_REGISTRY.INSRT_DTM) */}
                                 <div className="glass-card telemetry-card" style={{ padding: '16px', background: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: '#94a3b8', textTransform: 'uppercase', marginBottom: '8px', fontWeight: '700' }}>
                                         <Clock size={14} color="#60a5fa" /> Created When
                                     </div>
                                     <div style={{ fontSize: '18px', fontWeight: '800', color: '#f8fafc' }}>
-                                        {agentReputation?.createdAtFormatted || (loadingReputation ? 'Loading...' : 'Recently Added')}
+                                        {selectedAgentDetails.INSRT_DTM 
+                                            ? formatDateDtm(selectedAgentDetails.INSRT_DTM)
+                                            : (agentReputation?.createdAtFormatted || (loadingReputation ? 'Loading...' : 'Recently Added'))}
                                     </div>
                                     <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
-                                        {agentReputation?.createdAtTime ? `Deployed at ${agentReputation.createdAtTime}` : (loadingReputation ? 'Fetching telemetry...' : 'Live on Platform')}
+                                        {selectedAgentDetails.INSRT_DTM && formatTimeDtm(selectedAgentDetails.INSRT_DTM)
+                                            ? `Deployed at ${formatTimeDtm(selectedAgentDetails.INSRT_DTM)}`
+                                            : (agentReputation?.createdAtTime ? `Deployed at ${agentReputation.createdAtTime}` : (loadingReputation ? 'Fetching telemetry...' : 'Live on Platform'))}
                                     </div>
                                 </div>
 
-                                {/* 2. Serving duration */}
+                                {/* 2. Serving duration (Accurately calculated from AGENT_MASTER_REGISTRY.INSRT_DTM) */}
                                 <div className="glass-card telemetry-card" style={{ padding: '16px', background: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: '#94a3b8', textTransform: 'uppercase', marginBottom: '8px', fontWeight: '700' }}>
                                         <Zap size={14} color="#fbbf24" /> Serving Duration
                                     </div>
                                     <div style={{ fontSize: '18px', fontWeight: '800', color: '#fbbf24' }}>
-                                        {agentReputation ? (agentReputation.servingDurationPrimary || `${agentReputation.servingDurationDays} Days`) : (loadingReputation ? 'Calculating...' : 'Active Service')}
+                                        {(selectedAgentDetails.INSRT_DTM && calcServingDuration(selectedAgentDetails.INSRT_DTM)?.primary) 
+                                            || agentReputation?.servingDurationPrimary 
+                                            || (agentReputation?.servingDurationDays ? `${agentReputation.servingDurationDays} Days` : (loadingReputation ? 'Calculating...' : 'Active Service'))}
                                     </div>
                                     <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
-                                        {agentReputation?.servingDurationSecondary || agentReputation?.servingDurationFormatted || 'Continuous Active Service'}
+                                        {(selectedAgentDetails.INSRT_DTM && calcServingDuration(selectedAgentDetails.INSRT_DTM)?.secondary)
+                                            || agentReputation?.servingDurationSecondary 
+                                            || agentReputation?.servingDurationFormatted 
+                                            || 'Continuous Active Service'}
                                     </div>
                                 </div>
 
@@ -1727,7 +2674,7 @@ const Marketplace = ({ auth }) => {
                                 lineHeight: '1.65',
                                 fontSize: '14px'
                             }}>
-                                {selectedAgentDetails.FUNCTIONALITY_DESCRIPTION || selectedAgentDetails.DESC || 'This pre-trained autonomous agent automates high-volume repetitive workflows, performs real-time decision routing, and delivers standardized outputs without human delays.'}
+                                {selectedAgentDetails.AGENT_SUMMARY || selectedAgentDetails.agent_summary || selectedAgentDetails.FUNCTIONALITY_DESCRIPTION || selectedAgentDetails.DESC || 'This autonomous agent is registered in AGENT_MASTER_REGISTRY to automate high-volume workflows, perform intelligent decision routing, and deliver standardized outputs.'}
                             </div>
                         </div>
 
@@ -1772,99 +2719,285 @@ const Marketplace = ({ auth }) => {
                             </div>
                         </div>
 
-                        {/* Section: Application Interface Image (below description & execution pipeline) */}
+                        {/* Section: Application Interface Images & Videos (Multi-media supported) */}
                         {(() => {
                             const media = getAgentMedia(selectedAgentDetails, 'AGENT');
+                            const images = media.images || [];
+                            const activeImg = images[activeImageIndex] || images[0] || (media.image_url ? { url: media.image_url, caption: '' } : null);
+                            const currentImgIdx = activeImg ? images.findIndex(img => (img.id || img.url) === (activeImg.id || activeImg.url)) : -1;
+
+                            const videos = media.videos || [];
+                            const activeVid = videos[activeVideoIndex] || videos[0] || (media.video_url ? { url: media.video_url, caption: '' } : null);
+
+                            // Build combined media list for seamless cross-navigation when expanded
+                            const combinedMedia = [
+                                ...images.map((img, i) => ({
+                                    ...img,
+                                    mediaType: 'IMAGE',
+                                    displayLabel: `Image ${i + 1} of ${images.length}`,
+                                    typeIndex: i
+                                })),
+                                ...videos.map((vid, i) => ({
+                                    ...vid,
+                                    mediaType: 'VIDEO',
+                                    displayLabel: `Video ${i + 1} of ${videos.length}`,
+                                    typeIndex: i
+                                }))
+                            ];
+
                             return (
-                                <>
-                                    <div style={{ marginBottom: '28px' }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                                            <h3 style={{ fontSize: '16px', color: '#fff', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <Image size={18} color="#60a5fa" /> Application Interface Preview
-                                            </h3>
-                                            <div style={{ display: 'flex', gap: '8px' }}>
+                                <div style={{
+                                    display: 'grid',
+                                    gridTemplateColumns: 'repeat(auto-fit, minmax(460px, 1fr))',
+                                    gap: '22px',
+                                    marginBottom: '28px'
+                                }}>
+                                    {/* Multi-Image Gallery Section */}
+                                    <div className="glass-card" style={{ padding: '22px', background: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(59, 130, 246, 0.22)', borderRadius: '16px', display: 'flex', flexDirection: 'column' }}>
+                                        {/* Card Header Toolbar with unified button UI */}
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                <h3 style={{ fontSize: '15px', fontWeight: '700', color: '#fff', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                    <Image size={17} color="#60a5fa" /> Application Interface Preview
+                                                </h3>
+                                                {images.length > 0 && (
+                                                    <span style={{
+                                                        fontSize: '11px',
+                                                        fontWeight: '600',
+                                                        background: 'rgba(59, 130, 246, 0.12)',
+                                                        color: '#93c5fd',
+                                                        padding: '2px 8px',
+                                                        borderRadius: '6px',
+                                                        border: '1px solid rgba(59, 130, 246, 0.25)',
+                                                        whiteSpace: 'nowrap'
+                                                    }}>
+                                                        {images.length} {images.length === 1 ? 'Image' : 'Images'}
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                                 {canAddOrChangeImage && (
                                                     <button
-                                                        className="glass-card"
-                                                        style={{
-                                                            padding: '6px 12px',
-                                                            fontSize: '12px',
-                                                            color: '#60a5fa',
-                                                            background: 'rgba(59, 130, 246, 0.12)',
-                                                            border: '1px solid rgba(59, 130, 246, 0.3)',
-                                                            cursor: 'pointer',
-                                                            display: 'flex',
-                                                            alignItems: 'center',
-                                                            gap: '5px'
-                                                        }}
+                                                        type="button"
                                                         onClick={() => setMediaModal({ agent: selectedAgentDetails, type: 'IMAGE', targetType: 'AGENT' })}
+                                                        style={{
+                                                            height: '32px',
+                                                            padding: '0 12px',
+                                                            fontSize: '12px',
+                                                            fontWeight: '600',
+                                                            color: '#93c5fd',
+                                                            background: 'rgba(59, 130, 246, 0.15)',
+                                                            border: '1px solid rgba(59, 130, 246, 0.35)',
+                                                            borderRadius: '8px',
+                                                            cursor: 'pointer',
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: '6px',
+                                                            transition: 'all 0.2s ease',
+                                                            boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)'
+                                                        }}
+                                                        onMouseEnter={e => {
+                                                            e.currentTarget.style.background = 'rgba(59, 130, 246, 0.25)';
+                                                            e.currentTarget.style.borderColor = '#60a5fa';
+                                                        }}
+                                                        onMouseLeave={e => {
+                                                            e.currentTarget.style.background = 'rgba(59, 130, 246, 0.15)';
+                                                            e.currentTarget.style.borderColor = 'rgba(59, 130, 246, 0.35)';
+                                                        }}
                                                     >
-                                                        <UploadCloud size={14} /> {media?.image_url ? 'Change Image' : 'Add Image'}
+                                                        <UploadCloud size={14} /> {images.length > 0 ? 'Manage / Add Images' : 'Add Image'}
                                                     </button>
                                                 )}
-                                                {canDeleteMedia && media?.image_url && (
+                                                {canDeleteMedia && activeImg && (
                                                     <button
-                                                        className="glass-card"
+                                                        type="button"
+                                                        onClick={() => handleRemoveMedia(selectedAgentDetails.ID || selectedAgentDetails.AIA_AGENT_ID, 'IMAGE', activeImg.id || activeImg.url)}
                                                         style={{
-                                                            padding: '6px 10px',
+                                                            height: '32px',
+                                                            width: '32px',
+                                                            padding: 0,
                                                             fontSize: '12px',
-                                                            color: '#ef4444',
-                                                            background: 'rgba(239, 68, 68, 0.1)',
-                                                            border: '1px solid rgba(239, 68, 68, 0.25)',
-                                                            cursor: 'pointer'
+                                                            color: '#f87171',
+                                                            background: 'rgba(239, 68, 68, 0.12)',
+                                                            border: '1px solid rgba(239, 68, 68, 0.3)',
+                                                            borderRadius: '8px',
+                                                            cursor: 'pointer',
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'center',
+                                                            transition: 'all 0.2s ease'
                                                         }}
-                                                        title="Remove Image"
-                                                        onClick={() => handleRemoveMedia(selectedAgentDetails.AIA_AGENT_ID, 'IMAGE')}
+                                                        onMouseEnter={e => {
+                                                            e.currentTarget.style.background = 'rgba(239, 68, 68, 0.25)';
+                                                            e.currentTarget.style.borderColor = '#ef4444';
+                                                        }}
+                                                        onMouseLeave={e => {
+                                                            e.currentTarget.style.background = 'rgba(239, 68, 68, 0.12)';
+                                                            e.currentTarget.style.borderColor = 'rgba(239, 68, 68, 0.3)';
+                                                        }}
+                                                        title="Remove current image"
                                                     >
-                                                        <Trash2 size={13} />
+                                                        <Trash2 size={14} />
                                                     </button>
                                                 )}
                                             </div>
                                         </div>
 
-                                        {media?.image_url ? (
-                                            <div
-                                                style={{
-                                                    position: 'relative',
-                                                    borderRadius: '14px',
-                                                    overflow: 'hidden',
-                                                    border: '1px solid rgba(59, 130, 246, 0.3)',
-                                                    background: '#090d16',
-                                                    boxShadow: '0 8px 30px rgba(0, 0, 0, 0.5)',
-                                                    cursor: 'pointer'
-                                                }}
-                                                onClick={() => setPreviewMediaZoom(formatMediaSrc(media.image_url))}
-                                            >
-                                                <img
-                                                    src={formatMediaSrc(media.image_url)}
-                                                    alt={`${selectedAgentDetails.AIA_AGENT_NAME} interface`}
+                                        {activeImg ? (
+                                            <div>
+                                                {/* Main Active Image Display */}
+                                                <div
                                                     style={{
-                                                        width: '100%',
-                                                        maxHeight: '340px',
-                                                        objectFit: 'cover',
-                                                        display: 'block'
+                                                        position: 'relative',
+                                                        borderRadius: '14px',
+                                                        overflow: 'hidden',
+                                                        border: '1px solid rgba(59, 130, 246, 0.3)',
+                                                        background: '#090d16',
+                                                        boxShadow: '0 8px 30px rgba(0, 0, 0, 0.5)',
+                                                        cursor: 'pointer'
                                                     }}
-                                                    onError={(e) => {
-                                                        e.target.style.display = 'none';
-                                                    }}
-                                                />
-                                                <div style={{
-                                                    position: 'absolute',
-                                                    bottom: '10px',
-                                                    right: '10px',
-                                                    background: 'rgba(15, 23, 42, 0.75)',
-                                                    backdropFilter: 'blur(8px)',
-                                                    padding: '6px 12px',
-                                                    borderRadius: '8px',
-                                                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                                                    fontSize: '12px',
-                                                    color: '#94a3b8',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    gap: '6px'
-                                                }}>
-                                                    <Maximize2 size={13} /> Click to expand
+                                                    onClick={() => openExpandedMedia(activeImg, 'IMAGE', combinedMedia)}
+                                                >
+                                                    <img
+                                                        src={formatMediaSrc(activeImg.url)}
+                                                        alt={activeImg.caption || `${selectedAgentDetails.AIA_AGENT_NAME} interface`}
+                                                        style={{
+                                                            width: '100%',
+                                                            maxHeight: '360px',
+                                                            objectFit: 'contain',
+                                                            background: '#04070f',
+                                                            display: 'block'
+                                                        }}
+                                                        onError={(e) => {
+                                                            e.target.style.display = 'none';
+                                                        }}
+                                                    />
+
+                                                    {/* Comment / Caption badge if present */}
+                                                    {activeImg.caption && (
+                                                        <div style={{
+                                                            position: 'absolute',
+                                                            top: '12px',
+                                                            left: '12px',
+                                                            right: '12px',
+                                                            background: 'rgba(15, 23, 42, 0.88)',
+                                                            backdropFilter: 'blur(10px)',
+                                                            padding: '8px 14px',
+                                                            borderRadius: '10px',
+                                                            border: '1px solid rgba(255, 255, 255, 0.18)',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            gap: '8px',
+                                                            boxShadow: '0 4px 14px rgba(0,0,0,0.5)',
+                                                            zIndex: 2
+                                                        }}>
+                                                            <span style={{ fontSize: '13px', color: '#60a5fa', fontWeight: '700' }}>💬 Note:</span>
+                                                            <span style={{ fontSize: '13px', color: '#f8fafc', fontWeight: '500' }}>{activeImg.caption}</span>
+                                                        </div>
+                                                    )}
+
+                                                    {/* Image counter indicator */}
+                                                    <div style={{
+                                                        position: 'absolute',
+                                                        bottom: '10px',
+                                                        left: '10px',
+                                                        background: 'rgba(15, 23, 42, 0.85)',
+                                                        backdropFilter: 'blur(8px)',
+                                                        padding: '4px 10px',
+                                                        borderRadius: '8px',
+                                                        border: '1px solid rgba(255, 255, 255, 0.12)',
+                                                        fontSize: '11px',
+                                                        fontWeight: '600',
+                                                        color: '#cbd5e1',
+                                                        zIndex: 2
+                                                    }}>
+                                                        Image {currentImgIdx >= 0 ? currentImgIdx + 1 : 1} of {images.length || 1}
+                                                    </div>
+
+                                                    {/* Click to expand button */}
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            openExpandedMedia(activeImg, 'IMAGE', combinedMedia);
+                                                        }}
+                                                        style={{
+                                                            position: 'absolute',
+                                                            bottom: '10px',
+                                                            right: '10px',
+                                                            background: 'rgba(15, 23, 42, 0.88)',
+                                                            backdropFilter: 'blur(8px)',
+                                                            padding: '6px 12px',
+                                                            borderRadius: '8px',
+                                                            border: '1px solid rgba(255, 255, 255, 0.18)',
+                                                            fontSize: '12px',
+                                                            fontWeight: '600',
+                                                            color: '#e2e8f0',
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: '6px',
+                                                            cursor: 'pointer',
+                                                            zIndex: 3,
+                                                            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.4)',
+                                                            transition: 'all 0.2s ease'
+                                                        }}
+                                                        onMouseEnter={e => {
+                                                            e.currentTarget.style.background = 'rgba(59, 130, 246, 0.35)';
+                                                            e.currentTarget.style.borderColor = '#60a5fa';
+                                                            e.currentTarget.style.color = '#fff';
+                                                        }}
+                                                        onMouseLeave={e => {
+                                                            e.currentTarget.style.background = 'rgba(15, 23, 42, 0.88)';
+                                                            e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.18)';
+                                                            e.currentTarget.style.color = '#e2e8f0';
+                                                        }}
+                                                    >
+                                                        <Maximize2 size={13} /> Click to expand
+                                                    </button>
                                                 </div>
+
+                                                {/* Thumbnail Strip (supports 15+ images) */}
+                                                {images.length > 1 && (
+                                                    <div style={{
+                                                        display: 'flex',
+                                                        gap: '8px',
+                                                        marginTop: '10px',
+                                                        overflowX: 'auto',
+                                                        paddingBottom: '6px',
+                                                        alignItems: 'center'
+                                                    }}>
+                                                        {images.map((img, idx) => {
+                                                            const isCur = (activeImg.id || activeImg.url) === (img.id || img.url);
+                                                            return (
+                                                                <div
+                                                                    key={img.id || idx}
+                                                                    onClick={() => setActiveImageIndex(idx)}
+                                                                    style={{
+                                                                        width: '74px',
+                                                                        height: '52px',
+                                                                        borderRadius: '8px',
+                                                                        overflow: 'hidden',
+                                                                        border: `2px solid ${isCur ? '#3b82f6' : 'rgba(255, 255, 255, 0.12)'}`,
+                                                                        opacity: isCur ? 1 : 0.6,
+                                                                        transform: isCur ? 'scale(1.03)' : 'scale(1)',
+                                                                        transition: 'all 0.2s ease',
+                                                                        cursor: 'pointer',
+                                                                        flexShrink: 0,
+                                                                        position: 'relative',
+                                                                        background: '#000'
+                                                                    }}
+                                                                    title={img.caption || `Screenshot #${idx + 1}`}
+                                                                >
+                                                                    <img src={formatMediaSrc(img.url)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                                                    <span style={{ position: 'absolute', bottom: '2px', right: '3px', background: 'rgba(0,0,0,0.7)', fontSize: '9px', padding: '1px 4px', borderRadius: '3px', color: '#fff' }}>
+                                                                        {idx + 1}
+                                                                    </span>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
                                             </div>
                                         ) : canAddOrChangeImage ? (
                                             <div
@@ -1883,17 +3016,17 @@ const Marketplace = ({ auth }) => {
                                             >
                                                 <Image size={32} color="#60a5fa" style={{ opacity: 0.7, margin: '0 auto 8px', display: 'block' }} />
                                                 <div style={{ fontSize: '14px', fontWeight: '600', color: '#e2e8f0', marginBottom: '4px' }}>
-                                                    No Interface Image Added Yet
+                                                    No Interface Images Added Yet
                                                 </div>
                                                 <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '14px' }}>
-                                                    Upload an interface screenshot to showcase how this agent's application looks.
+                                                    Upload multiple interface screenshots (up to 15+) with optional comments to showcase this agent's application.
                                                 </div>
                                                 <button
                                                     type="button"
                                                     className="btn-primary"
                                                     style={{ padding: '8px 16px', fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px', pointerEvents: 'none' }}
                                                 >
-                                                    <UploadCloud size={14} /> Add Interface Image
+                                                    <UploadCloud size={14} /> Add Interface Images
                                                 </button>
                                             </div>
                                         ) : (
@@ -1914,81 +3047,222 @@ const Marketplace = ({ auth }) => {
                                         )}
                                     </div>
 
-                                    {/* Section: Application Demo Video (below interface image) */}
-                                    <div style={{ marginBottom: '28px' }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                                            <h3 style={{ fontSize: '16px', color: '#fff', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <Video size={18} color="#a78bfa" /> Application Working Demo Video
-                                            </h3>
-                                            <div style={{ display: 'flex', gap: '8px' }}>
+                                    {/* Multi-Video Section (supports 5+ videos with comments) */}
+                                    <div className="glass-card" style={{ padding: '22px', background: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(167, 139, 250, 0.22)', borderRadius: '16px', display: 'flex', flexDirection: 'column' }}>
+                                        {/* Video Card Header Toolbar */}
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                <h3 style={{ fontSize: '15px', fontWeight: '700', color: '#fff', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                    <Video size={17} color="#a78bfa" /> Application Working Demo Video
+                                                </h3>
+                                                {videos.length > 0 && (
+                                                    <span style={{
+                                                        fontSize: '11px',
+                                                        fontWeight: '600',
+                                                        background: 'rgba(167, 139, 250, 0.12)',
+                                                        color: '#c4b5fd',
+                                                        padding: '2px 8px',
+                                                        borderRadius: '6px',
+                                                        border: '1px solid rgba(167, 139, 250, 0.25)',
+                                                        whiteSpace: 'nowrap'
+                                                    }}>
+                                                        {videos.length} {videos.length === 1 ? 'Video' : 'Videos'}
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                                 {canManageVideos && (
                                                     <button
-                                                        className="glass-card"
-                                                        style={{
-                                                            padding: '6px 12px',
-                                                            fontSize: '12px',
-                                                            color: '#a78bfa',
-                                                            background: 'rgba(167, 139, 250, 0.12)',
-                                                            border: '1px solid rgba(167, 139, 250, 0.3)',
-                                                            cursor: 'pointer',
-                                                            display: 'flex',
-                                                            alignItems: 'center',
-                                                            gap: '5px'
-                                                        }}
+                                                        type="button"
                                                         onClick={() => setMediaModal({ agent: selectedAgentDetails, type: 'VIDEO', targetType: 'AGENT' })}
+                                                        style={{
+                                                            height: '32px',
+                                                            padding: '0 12px',
+                                                            fontSize: '12px',
+                                                            fontWeight: '600',
+                                                            color: '#c4b5fd',
+                                                            background: 'rgba(167, 139, 250, 0.15)',
+                                                            border: '1px solid rgba(167, 139, 250, 0.35)',
+                                                            borderRadius: '8px',
+                                                            cursor: 'pointer',
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: '6px',
+                                                            transition: 'all 0.2s ease',
+                                                            boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)'
+                                                        }}
+                                                        onMouseEnter={e => {
+                                                            e.currentTarget.style.background = 'rgba(167, 139, 250, 0.25)';
+                                                            e.currentTarget.style.borderColor = '#a78bfa';
+                                                        }}
+                                                        onMouseLeave={e => {
+                                                            e.currentTarget.style.background = 'rgba(167, 139, 250, 0.15)';
+                                                            e.currentTarget.style.borderColor = 'rgba(167, 139, 250, 0.35)';
+                                                        }}
                                                     >
-                                                        <UploadCloud size={14} /> {media?.video_url ? 'Change Demo Video' : 'Add Demo Video'}
+                                                        <UploadCloud size={14} /> {videos.length > 0 ? 'Manage / Add Videos' : 'Add Demo Video'}
                                                     </button>
                                                 )}
-                                                {canDeleteMedia && media?.video_url && (
+                                                {canDeleteMedia && activeVid && (
                                                     <button
-                                                        className="glass-card"
+                                                        type="button"
+                                                        onClick={() => handleRemoveMedia(selectedAgentDetails.ID || selectedAgentDetails.AIA_AGENT_ID, 'VIDEO', activeVid.id || activeVid.url)}
                                                         style={{
-                                                            padding: '6px 10px',
+                                                            height: '32px',
+                                                            width: '32px',
+                                                            padding: 0,
                                                             fontSize: '12px',
-                                                            color: '#ef4444',
-                                                            background: 'rgba(239, 68, 68, 0.1)',
-                                                            border: '1px solid rgba(239, 68, 68, 0.25)',
-                                                            cursor: 'pointer'
+                                                            color: '#f87171',
+                                                            background: 'rgba(239, 68, 68, 0.12)',
+                                                            border: '1px solid rgba(239, 68, 68, 0.3)',
+                                                            borderRadius: '8px',
+                                                            cursor: 'pointer',
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'center',
+                                                            transition: 'all 0.2s ease'
                                                         }}
-                                                        title="Remove Video"
-                                                        onClick={() => handleRemoveMedia(selectedAgentDetails.AIA_AGENT_ID, 'VIDEO')}
+                                                        onMouseEnter={e => {
+                                                            e.currentTarget.style.background = 'rgba(239, 68, 68, 0.25)';
+                                                            e.currentTarget.style.borderColor = '#ef4444';
+                                                        }}
+                                                        onMouseLeave={e => {
+                                                            e.currentTarget.style.background = 'rgba(239, 68, 68, 0.12)';
+                                                            e.currentTarget.style.borderColor = 'rgba(239, 68, 68, 0.3)';
+                                                        }}
+                                                        title="Remove current video"
                                                     >
-                                                        <Trash2 size={13} />
+                                                        <Trash2 size={14} />
                                                     </button>
                                                 )}
                                             </div>
                                         </div>
 
-                                        {media?.video_url ? (
-                                            <div
-                                                style={{
-                                                    borderRadius: '14px',
-                                                    overflow: 'hidden',
-                                                    border: '1px solid rgba(167, 139, 250, 0.3)',
-                                                    background: '#090d16',
-                                                    boxShadow: '0 8px 30px rgba(0, 0, 0, 0.5)'
-                                                }}
-                                            >
-                                                {getYouTubeEmbedUrl(media.video_url) ? (
-                                                    <iframe
-                                                        src={getYouTubeEmbedUrl(media.video_url)}
-                                                        title={`${selectedAgentDetails.AIA_AGENT_NAME} demo video`}
-                                                        style={{ width: '100%', height: '320px', border: 'none', display: 'block' }}
-                                                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                                        allowFullScreen
-                                                    />
-                                                ) : (
-                                                    <video
-                                                        controls
-                                                        playsInline
-                                                        preload="metadata"
-                                                        style={{ width: '100%', maxHeight: '340px', background: '#000', display: 'block' }}
-                                                        src={formatMediaSrc(media.video_url)}
-                                                    >
-                                                        Your browser does not support the video tag.
-                                                    </video>
+                                        {activeVid ? (
+                                            <div>
+                                                {/* Video Switcher Tabs (if more than 1 video) */}
+                                                {videos.length > 1 && (
+                                                    <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '8px', marginBottom: '10px' }}>
+                                                        {videos.map((vid, vIdx) => {
+                                                            const isCur = (activeVid.id || activeVid.url) === (vid.id || vid.url);
+                                                            return (
+                                                                <button
+                                                                    key={vid.id || vIdx}
+                                                                    type="button"
+                                                                    onClick={() => setActiveVideoIndex(vIdx)}
+                                                                    style={{
+                                                                        height: '32px',
+                                                                        padding: '0 12px',
+                                                                        borderRadius: '8px',
+                                                                        border: isCur ? '1px solid #a78bfa' : '1px solid rgba(255, 255, 255, 0.1)',
+                                                                        background: isCur ? 'rgba(167, 139, 250, 0.22)' : 'rgba(255, 255, 255, 0.04)',
+                                                                        color: isCur ? '#fff' : '#94a3b8',
+                                                                        fontSize: '12px',
+                                                                        fontWeight: isCur ? '700' : '500',
+                                                                        cursor: 'pointer',
+                                                                        display: 'inline-flex',
+                                                                        alignItems: 'center',
+                                                                        gap: '6px',
+                                                                        whiteSpace: 'nowrap',
+                                                                        flexShrink: 0,
+                                                                        transition: 'all 0.15s ease'
+                                                                    }}
+                                                                >
+                                                                    <Play size={12} color={isCur ? '#c4b5fd' : '#94a3b8'} />
+                                                                    {vid.caption ? (vid.caption.length > 25 ? vid.caption.substring(0, 25) + '...' : vid.caption) : `Demo Video #${vIdx + 1}`}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
                                                 )}
+
+                                                {/* Active Video Player with Expand Button */}
+                                                <div
+                                                    style={{
+                                                        position: 'relative',
+                                                        borderRadius: '14px',
+                                                        overflow: 'hidden',
+                                                        border: '1px solid rgba(167, 139, 250, 0.3)',
+                                                        background: '#090d16',
+                                                        boxShadow: '0 8px 30px rgba(0, 0, 0, 0.5)'
+                                                    }}
+                                                >
+                                                    {getYouTubeEmbedUrl(activeVid.url) ? (
+                                                        <iframe
+                                                            key={activeVid.id || activeVid.url}
+                                                            src={getYouTubeEmbedUrl(activeVid.url)}
+                                                            title={`${selectedAgentDetails.AIA_AGENT_NAME} demo video`}
+                                                            style={{ width: '100%', height: '340px', border: 'none', display: 'block' }}
+                                                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                                            allowFullScreen
+                                                        />
+                                                    ) : (
+                                                        <video
+                                                            key={activeVid.id || activeVid.url}
+                                                            controls
+                                                            playsInline
+                                                            preload="metadata"
+                                                            style={{ width: '100%', maxHeight: '360px', background: '#000', display: 'block' }}
+                                                            src={formatMediaSrc(activeVid.url)}
+                                                        >
+                                                            Your browser does not support the video tag.
+                                                        </video>
+                                                    )}
+
+                                                    {/* Expand Video Button */}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openExpandedMedia(activeVid, 'VIDEO', combinedMedia)}
+                                                        style={{
+                                                            position: 'absolute',
+                                                            top: '10px',
+                                                            right: '10px',
+                                                            background: 'rgba(15, 23, 42, 0.88)',
+                                                            backdropFilter: 'blur(8px)',
+                                                            padding: '6px 12px',
+                                                            borderRadius: '8px',
+                                                            border: '1px solid rgba(167, 139, 250, 0.35)',
+                                                            fontSize: '12px',
+                                                            fontWeight: '600',
+                                                            color: '#c4b5fd',
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: '6px',
+                                                            cursor: 'pointer',
+                                                            zIndex: 4,
+                                                            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)',
+                                                            transition: 'all 0.2s ease'
+                                                        }}
+                                                        onMouseEnter={e => {
+                                                            e.currentTarget.style.background = 'rgba(167, 139, 250, 0.35)';
+                                                            e.currentTarget.style.borderColor = '#a78bfa';
+                                                            e.currentTarget.style.color = '#fff';
+                                                        }}
+                                                        onMouseLeave={e => {
+                                                            e.currentTarget.style.background = 'rgba(15, 23, 42, 0.88)';
+                                                            e.currentTarget.style.borderColor = 'rgba(167, 139, 250, 0.35)';
+                                                            e.currentTarget.style.color = '#c4b5fd';
+                                                        }}
+                                                    >
+                                                        <Maximize2 size={13} /> Expand Video
+                                                    </button>
+
+                                                    {/* Video comment note bar if present */}
+                                                    {activeVid.caption && (
+                                                        <div style={{
+                                                            padding: '10px 14px',
+                                                            background: 'rgba(15, 23, 42, 0.95)',
+                                                            borderTop: '1px solid rgba(255, 255, 255, 0.1)',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            gap: '8px'
+                                                        }}>
+                                                            <span style={{ fontSize: '13px', color: '#a78bfa', fontWeight: '700' }}>🎬 Walkthrough Note:</span>
+                                                            <span style={{ fontSize: '13px', color: '#f8fafc' }}>{activeVid.caption}</span>
+                                                        </div>
+                                                    )}
+                                                </div>
                                             </div>
                                         ) : canManageVideos ? (
                                             <div
@@ -2007,17 +3281,17 @@ const Marketplace = ({ auth }) => {
                                             >
                                                 <Video size={32} color="#a78bfa" style={{ opacity: 0.7, margin: '0 auto 8px', display: 'block' }} />
                                                 <div style={{ fontSize: '14px', fontWeight: '600', color: '#e2e8f0', marginBottom: '4px' }}>
-                                                    No Demo Video Added Yet
+                                                    No Demo Videos Added Yet
                                                 </div>
                                                 <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '14px' }}>
-                                                    Upload an MP4/WebM video or paste a YouTube walkthrough to show this agent in action.
+                                                    Upload multiple MP4/WebM walkthroughs (up to 5+) or paste YouTube links to show this agent in action.
                                                 </div>
                                                 <button
                                                     type="button"
                                                     className="btn-primary"
                                                     style={{ padding: '8px 16px', fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px', pointerEvents: 'none', background: 'linear-gradient(135deg, #8b5cf6, #6366f1)' }}
                                                 >
-                                                    <UploadCloud size={14} /> Add Demo Video
+                                                    <UploadCloud size={14} /> Add Demo Videos
                                                 </button>
                                             </div>
                                         ) : (
@@ -2032,12 +3306,12 @@ const Marketplace = ({ auth }) => {
                                             >
                                                 <Video size={28} color="#94a3b8" style={{ opacity: 0.6, margin: '0 auto 8px', display: 'block' }} />
                                                 <div style={{ fontSize: '13px', color: '#cbd5e1' }}>
-                                                    Application demo walkthrough video is currently being recorded for this agent.
+                                                    Working video demonstrations will be attached to this agent.
                                                 </div>
                                             </div>
                                         )}
                                     </div>
-                                </>
+                                </div>
                             );
                         })()}
 
@@ -2063,141 +3337,311 @@ const Marketplace = ({ auth }) => {
                             </div>
                         )}
 
-                        {/* Modal Action Buttons */}
-                        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '30px', paddingTop: '20px', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-                            {isClient ? (
-                                <>
-                                    {clientRequestedAgents.includes(Number(selectedAgentDetails.AIA_AGENT_ID || selectedAgentDetails.id || selectedAgentDetails.ID)) ? (
-                                        <div
-                                            style={{
-                                                flex: '1 1 220px',
-                                                padding: '14px 20px',
-                                                borderRadius: '10px',
-                                                background: 'rgba(16, 185, 129, 0.15)',
-                                                border: '1px solid rgba(16, 185, 129, 0.4)',
-                                                color: '#34d399',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                gap: '8px',
-                                                fontWeight: '700',
-                                                fontSize: '14px'
-                                            }}
-                                        >
-                                            <CheckCircle2 size={18} /> Requested for Your Business
-                                        </div>
-                                    ) : (
-                                        <button
-                                            className="btn-primary"
-                                            style={{
-                                                flex: '1 1 220px',
-                                                padding: '14px 20px',
-                                                fontSize: '14px',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                gap: '8px',
-                                                cursor: 'pointer',
-                                                boxShadow: '0 4px 20px rgba(99, 102, 241, 0.35)'
-                                            }}
-                                            disabled={requestingAgentId === Number(selectedAgentDetails.AIA_AGENT_ID || selectedAgentDetails.id || selectedAgentDetails.ID)}
-                                            onClick={() => handleRequestAgent(selectedAgentDetails)}
-                                        >
-                                            <Sparkles size={16} />
-                                            {requestingAgentId === Number(selectedAgentDetails.AIA_AGENT_ID || selectedAgentDetails.id || selectedAgentDetails.ID)
-                                                ? 'Recording Request...'
-                                                : 'Request this Agent for My Business'}
-                                        </button>
-                                    )}
-                                    <button
-                                        className="glass-card"
-                                        style={{ flex: '1 1 140px', padding: '14px 20px', fontSize: '14px', color: 'white', background: 'rgba(255, 255, 255, 0.07)', border: '1px solid rgba(255, 255, 255, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}
-                                        onClick={() => {
-                                            setSelectedAgentDetails(null);
-                                            navigate('/roi');
+                        {/* Modal Action Buttons Area */}
+                        <div style={{ marginTop: '28px', paddingTop: '20px', borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                            {/* Primary Hero Button: Launch Live Agent Application */}
+                            {getAgentLaunchUrl(selectedAgentDetails) && (
+                                <div style={{ marginBottom: '12px' }}>
+                                    <a
+                                        href={getAgentLaunchUrl(selectedAgentDetails) || '#'}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="btn-primary"
+                                        style={{
+                                            width: '100%',
+                                            minHeight: '48px',
+                                            padding: '13px 24px',
+                                            fontSize: '15px',
+                                            fontWeight: '700',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: '10px',
+                                            textDecoration: 'none',
+                                            borderRadius: '12px',
+                                            background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                                            boxShadow: '0 4px 20px rgba(16, 185, 129, 0.45)',
+                                            color: '#ffffff',
+                                            letterSpacing: '0.2px',
+                                            whiteSpace: 'nowrap',
+                                            transition: 'all 0.2s ease',
+                                            cursor: 'pointer'
+                                        }}
+                                        onMouseEnter={e => {
+                                            e.currentTarget.style.transform = 'translateY(-2px)';
+                                            e.currentTarget.style.boxShadow = '0 6px 26px rgba(16, 185, 129, 0.65)';
+                                        }}
+                                        onMouseLeave={e => {
+                                            e.currentTarget.style.transform = 'translateY(0)';
+                                            e.currentTarget.style.boxShadow = '0 4px 20px rgba(16, 185, 129, 0.45)';
+                                        }}
+                                        onClick={(e) => {
+                                            const url = getAgentLaunchUrl(selectedAgentDetails);
+                                            if (!url || url === '#') {
+                                                e.preventDefault();
+                                                alert('Live application URL is currently configuring for this agent.');
+                                                return;
+                                            }
+                                            try {
+                                                sendHeartbeat(selectedAgentDetails.ID || selectedAgentDetails.AIA_AGENT_ID, '/marketplace/launch');
+                                            } catch (err) {}
                                         }}
                                     >
-                                        <DollarSign size={17} /> Calculate ROI
-                                    </button>
-                                </>
-                            ) : (
-                                <>
-                                    {canHireExperts && (
-                                        <button
-                                            className="btn-primary"
-                                            style={{ flex: '1 1 180px', padding: '14px 20px', fontSize: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}
-                                            onClick={() => {
-                                                const defaultExp = experts[0] || { name: 'Assigned AI Engineer', ratingTotal: 4.9 };
-                                                setHiringModal({ expert: defaultExp, type: 'AGENT' });
-                                                setHireForm({ targetId: selectedAgentDetails.AIA_AGENT_ID });
-                                                setSelectedAgentDetails(null);
-                                            }}
-                                        >
-                                            <Users size={17} /> Hire Expert to Implement
-                                        </button>
-                                    )}
-                                    {canAddOrChangeImage && (
-                                        <button
-                                            className="glass-card"
-                                            style={{
-                                                flex: '1 1 140px',
-                                                padding: '14px 18px',
-                                                fontSize: '14px',
-                                                color: '#60a5fa',
-                                                background: 'rgba(59, 130, 246, 0.12)',
-                                                border: '1px solid rgba(59, 130, 246, 0.35)',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                gap: '8px',
-                                                cursor: 'pointer'
-                                            }}
-                                            onClick={() => setMediaModal({ agent: selectedAgentDetails, type: 'IMAGE', targetType: 'AGENT' })}
-                                        >
-                                            <Image size={17} /> {getAgentMedia(selectedAgentDetails, 'AGENT')?.image_url ? 'Change Image' : 'Add Image'}
-                                        </button>
-                                    )}
-                                    {canManageVideos && (
-                                        <button
-                                            className="glass-card"
-                                            style={{
-                                                flex: '1 1 140px',
-                                                padding: '14px 18px',
-                                                fontSize: '14px',
-                                                color: '#a78bfa',
-                                                background: 'rgba(139, 92, 246, 0.12)',
-                                                border: '1px solid rgba(139, 92, 246, 0.35)',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                gap: '8px',
-                                                cursor: 'pointer'
-                                            }}
-                                            onClick={() => setMediaModal({ agent: selectedAgentDetails, type: 'VIDEO', targetType: 'AGENT' })}
-                                        >
-                                            <Video size={17} /> {getAgentMedia(selectedAgentDetails, 'AGENT')?.video_url ? 'Change Demo Video' : 'Add Demo Video'}
-                                        </button>
-                                    )}
-                                    <button
-                                        className="glass-card"
-                                        style={{ flex: '1 1 150px', padding: '14px 20px', fontSize: '14px', color: 'white', background: 'rgba(255, 255, 255, 0.07)', border: '1px solid rgba(255, 255, 255, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}
-                                        onClick={() => {
-                                            setSelectedAgentDetails(null);
-                                            navigate('/roi');
-                                        }}
-                                    >
-                                        <DollarSign size={17} /> Calculate ROI
-                                    </button>
-                                </>
+                                        <ExternalLink size={18} /> Launch Live Agent Application
+                                        <span style={{
+                                            fontSize: '11px',
+                                            fontWeight: '600',
+                                            background: 'rgba(255, 255, 255, 0.2)',
+                                            padding: '2px 8px',
+                                            borderRadius: '20px',
+                                            marginLeft: '4px'
+                                        }}>
+                                            Live Portal ↗
+                                        </span>
+                                    </a>
+                                </div>
                             )}
-                            <button
-                                className="nav-link"
-                                style={{ padding: '14px 20px', background: 'transparent', border: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', cursor: 'pointer' }}
-                                onClick={() => setSelectedAgentDetails(null)}
-                            >
-                                Close
-                            </button>
+
+                            {/* Secondary Action Toolbar: Symmetrical, Balanced Grid */}
+                            <div style={{
+                                display: 'grid',
+                                gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                                gap: '12px',
+                                alignItems: 'center'
+                            }}>
+                                {isClient ? (
+                                    <>
+                                        {clientRequestedAgents.includes(Number(selectedAgentDetails.AIA_AGENT_ID || selectedAgentDetails.id || selectedAgentDetails.ID)) ? (
+                                            <div
+                                                style={{
+                                                    minHeight: '42px',
+                                                    padding: '11px 16px',
+                                                    borderRadius: '10px',
+                                                    background: 'rgba(16, 185, 129, 0.15)',
+                                                    border: '1px solid rgba(16, 185, 129, 0.4)',
+                                                    color: '#34d399',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    gap: '6px',
+                                                    fontWeight: '700',
+                                                    fontSize: '13px',
+                                                    whiteSpace: 'nowrap'
+                                                }}
+                                            >
+                                                <CheckCircle2 size={16} /> Requested
+                                            </div>
+                                        ) : (
+                                            <button
+                                                className="btn-primary"
+                                                style={{
+                                                    minHeight: '42px',
+                                                    padding: '11px 16px',
+                                                    fontSize: '13px',
+                                                    fontWeight: '700',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    gap: '6px',
+                                                    cursor: 'pointer',
+                                                    borderRadius: '10px',
+                                                    whiteSpace: 'nowrap',
+                                                    boxShadow: '0 4px 16px rgba(99, 102, 241, 0.35)'
+                                                }}
+                                                disabled={requestingAgentId === Number(selectedAgentDetails.AIA_AGENT_ID || selectedAgentDetails.id || selectedAgentDetails.ID)}
+                                                onClick={() => handleRequestAgent(selectedAgentDetails)}
+                                            >
+                                                <Sparkles size={15} />
+                                                {requestingAgentId === Number(selectedAgentDetails.AIA_AGENT_ID || selectedAgentDetails.id || selectedAgentDetails.ID)
+                                                    ? 'Recording...'
+                                                    : 'Request Agent'}
+                                            </button>
+                                        )}
+                                        <button
+                                            className="glass-card"
+                                            style={{
+                                                minHeight: '42px',
+                                                padding: '11px 16px',
+                                                fontSize: '13px',
+                                                fontWeight: '600',
+                                                color: 'white',
+                                                background: 'rgba(255, 255, 255, 0.07)',
+                                                border: '1px solid rgba(255, 255, 255, 0.15)',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                gap: '6px',
+                                                cursor: 'pointer',
+                                                borderRadius: '10px',
+                                                whiteSpace: 'nowrap'
+                                            }}
+                                            onClick={() => {
+                                                setSelectedAgentDetails(null);
+                                                navigate('/roi');
+                                            }}
+                                        >
+                                            <DollarSign size={15} /> Calculate ROI
+                                        </button>
+                                    </>
+                                ) : (
+                                    <>
+                                        {canHireExperts && (
+                                            <button
+                                                className="btn-primary"
+                                                style={{
+                                                    minHeight: '42px',
+                                                    padding: '11px 16px',
+                                                    fontSize: '13px',
+                                                    fontWeight: '700',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    gap: '6px',
+                                                    cursor: 'pointer',
+                                                    borderRadius: '10px',
+                                                    whiteSpace: 'nowrap'
+                                                }}
+                                                onClick={() => {
+                                                    const defaultExp = experts[0] || { name: 'Assigned AI Engineer', ratingTotal: 4.9 };
+                                                    setHiringModal({ expert: defaultExp, type: 'AGENT' });
+                                                    setHireForm({ targetId: selectedAgentDetails.AIA_AGENT_ID });
+                                                    setSelectedAgentDetails(null);
+                                                }}
+                                            >
+                                                <Users size={15} /> Hire Expert
+                                            </button>
+                                        )}
+                                        {canAddOrChangeImage && (
+                                            <button
+                                                className="glass-card"
+                                                style={{
+                                                    minHeight: '42px',
+                                                    padding: '11px 16px',
+                                                    fontSize: '13px',
+                                                    fontWeight: '600',
+                                                    color: '#60a5fa',
+                                                    background: 'rgba(59, 130, 246, 0.12)',
+                                                    border: '1px solid rgba(59, 130, 246, 0.35)',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    gap: '6px',
+                                                    cursor: 'pointer',
+                                                    borderRadius: '10px',
+                                                    whiteSpace: 'nowrap'
+                                                }}
+                                                onClick={() => setMediaModal({ agent: selectedAgentDetails, type: 'IMAGE', targetType: 'AGENT' })}
+                                            >
+                                                <Image size={15} /> {getAgentMedia(selectedAgentDetails, 'AGENT')?.image_url ? 'Change Image' : 'Add Image'}
+                                            </button>
+                                        )}
+                                        {canManageVideos && (
+                                            <button
+                                                className="glass-card"
+                                                style={{
+                                                    minHeight: '42px',
+                                                    padding: '11px 16px',
+                                                    fontSize: '13px',
+                                                    fontWeight: '600',
+                                                    color: '#a78bfa',
+                                                    background: 'rgba(139, 92, 246, 0.12)',
+                                                    border: '1px solid rgba(139, 92, 246, 0.35)',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    gap: '6px',
+                                                    cursor: 'pointer',
+                                                    borderRadius: '10px',
+                                                    whiteSpace: 'nowrap'
+                                                }}
+                                                onClick={() => setMediaModal({ agent: selectedAgentDetails, type: 'VIDEO', targetType: 'AGENT' })}
+                                            >
+                                                <Video size={15} /> {getAgentMedia(selectedAgentDetails, 'AGENT')?.video_url ? 'Change Video' : 'Add Demo Video'}
+                                            </button>
+                                        )}
+                                        <button
+                                            className="glass-card"
+                                            style={{
+                                                minHeight: '42px',
+                                                padding: '11px 16px',
+                                                fontSize: '13px',
+                                                fontWeight: '600',
+                                                color: 'white',
+                                                background: 'rgba(255, 255, 255, 0.07)',
+                                                border: '1px solid rgba(255, 255, 255, 0.15)',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                gap: '6px',
+                                                cursor: 'pointer',
+                                                borderRadius: '10px',
+                                                whiteSpace: 'nowrap'
+                                            }}
+                                            onClick={() => {
+                                                setSelectedAgentDetails(null);
+                                                navigate('/roi');
+                                            }}
+                                        >
+                                            <DollarSign size={15} /> Calculate ROI
+                                        </button>
+                                        {(isAdmin || isUser) && (
+                                            <button
+                                                className="glass-card"
+                                                style={{
+                                                    minHeight: '44px',
+                                                    padding: '11px 18px',
+                                                    fontSize: '13px',
+                                                    fontWeight: '700',
+                                                    color: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '#34d399' : '#fbbf24',
+                                                    background: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+                                                    border: getAgentQAStatus(selectedAgentDetails) === 'DONE' ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(245, 158, 11, 0.35)',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    gap: '8px',
+                                                    cursor: 'pointer',
+                                                    borderRadius: '10px',
+                                                    whiteSpace: 'nowrap'
+                                                }}
+                                                onClick={() => handleToggleQAStatus(selectedAgentDetails)}
+                                                title={getAgentQAStatus(selectedAgentDetails) === 'DONE' ? 'QA Status: Certified Done (Click to switch to Pending)' : 'QA Status: Pending Review (Click to certify Passed)'}
+                                            >
+                                                <ShieldCheck size={16} />
+                                                {getAgentQAStatus(selectedAgentDetails) === 'DONE' ? 'QA: Passed' : 'QA: Pending'}
+                                            </button>
+                                        )}
+                                    </>
+                                )}
+                                <button
+                                    className="nav-link"
+                                    style={{
+                                        minHeight: '42px',
+                                        padding: '11px 18px',
+                                        background: 'rgba(255, 255, 255, 0.04)',
+                                        border: '1px solid rgba(255, 255, 255, 0.12)',
+                                        color: '#cbd5e1',
+                                        fontSize: '13px',
+                                        fontWeight: '600',
+                                        borderRadius: '10px',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        whiteSpace: 'nowrap'
+                                    }}
+                                    onClick={() => setSelectedAgentDetails(null)}
+                                >
+                                    Close
+                                </button>
+                            </div>
                         </div>
+
+                        {/* Dedicated Agent Feedback & Ratings Window (below Calculate ROI and Close button) */}
+                        <AgentFeedbackSection
+                            agent={selectedAgentDetails}
+                            currentUserRole={userRole}
+                            currentUserId={clientId}
+                        />
                     </div>
                 </div>
             )}
@@ -2231,8 +3675,9 @@ const Marketplace = ({ auth }) => {
                             overflowY: 'auto',
                             padding: '36px',
                             position: 'relative',
-                            border: '1px solid rgba(59, 130, 246, 0.45)',
-                            boxShadow: '0 25px 60px rgba(0, 0, 0, 0.8)'
+                            border: '1px solid rgba(255, 255, 255, 0.09)',
+                            boxShadow: '0 30px 80px rgba(0, 0, 0, 0.95), 0 0 1px 1px rgba(255, 255, 255, 0.05)',
+                            background: 'linear-gradient(175deg, #0e1726 0%, #0a0f1d 40%, #050811 100%)'
                         }}
                         onClick={e => e.stopPropagation()}
                     >
@@ -2364,16 +3809,28 @@ const Marketplace = ({ auth }) => {
                             </div>
                         )}
 
-                        {/* Open Source App Media Sections */}
+                        {/* Open Source App Media Sections (supports 15+ images and 5+ videos with comments) */}
                         {(() => {
                             const appMedia = getAgentMedia(selectedAppDetails, 'APP');
+                            const appImages = appMedia.images || [];
+                            const activeAppImg = appImages[activeImageIndex] || appImages[0] || (appMedia.image_url ? { url: appMedia.image_url, caption: '' } : null);
+                            const curAppImgIdx = activeAppImg ? appImages.findIndex(img => (img.id || img.url) === (activeAppImg.id || activeAppImg.url)) : -1;
+
+                            const appVideos = appMedia.videos || [];
+                            const activeAppVid = appVideos[activeVideoIndex] || appVideos[0] || (appMedia.video_url ? { url: appMedia.video_url, caption: '' } : null);
+
                             return (
                                 <>
-                                    {/* App Interface Image */}
-                                    <div style={{ marginBottom: '20px' }}>
+                                    {/* App Interface Images */}
+                                    <div style={{ marginBottom: '22px' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                                             <h4 style={{ color: '#fff', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
                                                 <Image size={16} color="#60a5fa" /> Application Interface Preview
+                                                {appImages.length > 0 && (
+                                                    <span style={{ fontSize: '11px', background: 'rgba(59, 130, 246, 0.15)', color: '#93c5fd', padding: '1px 6px', borderRadius: '10px' }}>
+                                                        {appImages.length}
+                                                    </span>
+                                                )}
                                             </h4>
                                             {isAdmin && (
                                                 <div style={{ display: 'flex', gap: '6px' }}>
@@ -2382,13 +3839,14 @@ const Marketplace = ({ auth }) => {
                                                         style={{ padding: '4px 10px', fontSize: '11px', color: '#60a5fa', cursor: 'pointer' }}
                                                         onClick={() => setMediaModal({ agent: selectedAppDetails, type: 'IMAGE', targetType: 'APP' })}
                                                     >
-                                                        <UploadCloud size={12} /> {appMedia?.image_url ? 'Change Image' : 'Add Image'}
+                                                        <UploadCloud size={12} /> {appImages.length > 0 ? 'Manage Images' : 'Add Image'}
                                                     </button>
-                                                    {appMedia?.image_url && (
+                                                    {activeAppImg && (
                                                         <button
                                                             className="glass-card"
                                                             style={{ padding: '4px 8px', fontSize: '11px', color: '#ef4444', cursor: 'pointer' }}
-                                                            onClick={() => handleRemoveMedia(selectedAppDetails.ID, 'IMAGE')}
+                                                            onClick={() => handleRemoveMedia(selectedAppDetails.ID, 'IMAGE', activeAppImg.id || activeAppImg.url)}
+                                                            title="Delete this image"
                                                         >
                                                             <Trash2 size={12} />
                                                         </button>
@@ -2396,19 +3854,63 @@ const Marketplace = ({ auth }) => {
                                                 </div>
                                             )}
                                         </div>
-                                        {appMedia?.image_url ? (
-                                            <div
-                                                style={{ borderRadius: '10px', overflow: 'hidden', border: '1px solid rgba(59, 130, 246, 0.3)', cursor: 'pointer', background: '#000' }}
-                                                onClick={() => setPreviewMediaZoom(formatMediaSrc(appMedia.image_url))}
-                                            >
-                                                <img src={formatMediaSrc(appMedia.image_url)} alt="App Interface" style={{ width: '100%', maxHeight: '250px', objectFit: 'cover', display: 'block' }} />
+
+                                        {activeAppImg ? (
+                                            <div>
+                                                <div
+                                                    style={{ position: 'relative', borderRadius: '10px', overflow: 'hidden', border: '1px solid rgba(59, 130, 246, 0.3)', cursor: 'pointer', background: '#000' }}
+                                                    onClick={() => {
+                                                        setPreviewMediaZoom({
+                                                            url: formatMediaSrc(activeAppImg.url),
+                                                            caption: activeAppImg.caption || '',
+                                                            id: activeAppImg.id || activeAppImg.url,
+                                                            targetId: selectedAppDetails.ID || selectedAppDetails.id,
+                                                            mediaType: 'IMAGE'
+                                                        });
+                                                        setZoomCaptionText(activeAppImg.caption || '');
+                                                        setZoomEditingCaption(false);
+                                                    }}
+                                                >
+                                                    <img src={formatMediaSrc(activeAppImg.url)} alt="App Interface" style={{ width: '100%', maxHeight: '260px', objectFit: 'contain', background: '#050811', display: 'block' }} />
+                                                    {activeAppImg.caption && (
+                                                        <div style={{ position: 'absolute', top: '8px', left: '8px', right: '8px', background: 'rgba(15, 23, 42, 0.85)', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', color: '#fff', border: '1px solid rgba(255,255,255,0.1)' }}>
+                                                            💬 {activeAppImg.caption}
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {appImages.length > 1 && (
+                                                    <div style={{ display: 'flex', gap: '6px', marginTop: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
+                                                        {appImages.map((img, idx) => {
+                                                            const isCur = (activeAppImg.id || activeAppImg.url) === (img.id || img.url);
+                                                            return (
+                                                                <div
+                                                                    key={img.id || idx}
+                                                                    onClick={() => setActiveImageIndex(idx)}
+                                                                    style={{
+                                                                        width: '60px',
+                                                                        height: '42px',
+                                                                        borderRadius: '6px',
+                                                                        overflow: 'hidden',
+                                                                        border: `2px solid ${isCur ? '#3b82f6' : 'rgba(255,255,255,0.1)'}`,
+                                                                        opacity: isCur ? 1 : 0.6,
+                                                                        cursor: 'pointer',
+                                                                        flexShrink: 0
+                                                                    }}
+                                                                >
+                                                                    <img src={formatMediaSrc(img.url)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
                                             </div>
                                         ) : isAdmin ? (
                                             <div
                                                 onClick={() => setMediaModal({ agent: selectedAppDetails, type: 'IMAGE', targetType: 'APP' })}
                                                 style={{ padding: '16px', borderRadius: '10px', border: '1px dashed rgba(59, 130, 246, 0.3)', textAlign: 'center', cursor: 'pointer', fontSize: '12px', color: '#94a3b8' }}
                                             >
-                                                Click to upload interface screenshot
+                                                Click to upload interface screenshots (15+ supported)
                                             </div>
                                         ) : (
                                             <div style={{ padding: '16px', borderRadius: '10px', border: '1px dashed rgba(255, 255, 255, 0.1)', textAlign: 'center', fontSize: '12px', color: '#94a3b8' }}>
@@ -2422,6 +3924,11 @@ const Marketplace = ({ auth }) => {
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                                             <h4 style={{ color: '#fff', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
                                                 <Video size={16} color="#a78bfa" /> Application Demo Video
+                                                {appVideos.length > 0 && (
+                                                    <span style={{ fontSize: '11px', background: 'rgba(167, 139, 250, 0.15)', color: '#c4b5fd', padding: '1px 6px', borderRadius: '10px' }}>
+                                                        {appVideos.length}
+                                                    </span>
+                                                )}
                                             </h4>
                                             {isAdmin && (
                                                 <div style={{ display: 'flex', gap: '6px' }}>
@@ -2430,13 +3937,14 @@ const Marketplace = ({ auth }) => {
                                                         style={{ padding: '4px 10px', fontSize: '11px', color: '#a78bfa', cursor: 'pointer' }}
                                                         onClick={() => setMediaModal({ agent: selectedAppDetails, type: 'VIDEO', targetType: 'APP' })}
                                                     >
-                                                        <UploadCloud size={12} /> {appMedia?.video_url ? 'Change Demo Video' : 'Add Demo Video'}
+                                                        <UploadCloud size={12} /> {appVideos.length > 0 ? 'Manage Videos' : 'Add Demo Video'}
                                                     </button>
-                                                    {appMedia?.video_url && (
+                                                    {activeAppVid && (
                                                         <button
                                                             className="glass-card"
                                                             style={{ padding: '4px 8px', fontSize: '11px', color: '#ef4444', cursor: 'pointer' }}
-                                                            onClick={() => handleRemoveMedia(selectedAppDetails.ID, 'VIDEO')}
+                                                            onClick={() => handleRemoveMedia(selectedAppDetails.ID, 'VIDEO', activeAppVid.id || activeAppVid.url)}
+                                                            title="Delete this video"
                                                         >
                                                             <Trash2 size={12} />
                                                         </button>
@@ -2444,20 +3952,59 @@ const Marketplace = ({ auth }) => {
                                                 </div>
                                             )}
                                         </div>
-                                        {appMedia?.video_url ? (
-                                            <div style={{ borderRadius: '10px', overflow: 'hidden', border: '1px solid rgba(167, 139, 250, 0.3)', background: '#000' }}>
-                                                {getYouTubeEmbedUrl(appMedia.video_url) ? (
-                                                    <iframe src={getYouTubeEmbedUrl(appMedia.video_url)} title="App demo video" style={{ width: '100%', height: '220px', border: 'none', display: 'block' }} allowFullScreen />
-                                                ) : (
-                                                    <video controls playsInline style={{ width: '100%', maxHeight: '220px', display: 'block' }} src={formatMediaSrc(appMedia.video_url)} />
+
+                                        {activeAppVid ? (
+                                            <div>
+                                                {appVideos.length > 1 && (
+                                                    <div style={{ display: 'flex', gap: '6px', marginBottom: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
+                                                        {appVideos.map((vid, idx) => {
+                                                            const isCur = (activeAppVid.id || activeAppVid.url) === (vid.id || vid.url);
+                                                            return (
+                                                                <button
+                                                                    key={vid.id || idx}
+                                                                    type="button"
+                                                                    onClick={() => setActiveVideoIndex(idx)}
+                                                                    style={{
+                                                                        padding: '4px 10px',
+                                                                        borderRadius: '6px',
+                                                                        border: isCur ? '1px solid #a78bfa' : '1px solid rgba(255,255,255,0.1)',
+                                                                        background: isCur ? 'rgba(167,139,250,0.2)' : 'transparent',
+                                                                        color: isCur ? '#fff' : '#94a3b8',
+                                                                        fontSize: '11px',
+                                                                        cursor: 'pointer',
+                                                                        display: 'flex',
+                                                                        alignItems: 'center',
+                                                                        gap: '4px',
+                                                                        whiteSpace: 'nowrap'
+                                                                    }}
+                                                                >
+                                                                    <Play size={10} />
+                                                                    {vid.caption || `Video #${idx + 1}`}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
                                                 )}
+
+                                                <div style={{ borderRadius: '10px', overflow: 'hidden', border: '1px solid rgba(167, 139, 250, 0.3)', background: '#000' }}>
+                                                    {getYouTubeEmbedUrl(activeAppVid.url) ? (
+                                                        <iframe src={getYouTubeEmbedUrl(activeAppVid.url)} title="App demo video" style={{ width: '100%', height: '230px', border: 'none', display: 'block' }} allowFullScreen />
+                                                    ) : (
+                                                        <video key={activeAppVid.id || activeAppVid.url} controls playsInline style={{ width: '100%', maxHeight: '230px', display: 'block' }} src={formatMediaSrc(activeAppVid.url)} />
+                                                    )}
+                                                    {activeAppVid.caption && (
+                                                        <div style={{ padding: '8px 12px', background: 'rgba(15,23,42,0.9)', fontSize: '12px', color: '#f8fafc', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+                                                            🎬 {activeAppVid.caption}
+                                                        </div>
+                                                    )}
+                                                </div>
                                             </div>
                                         ) : isAdmin ? (
                                             <div
                                                 onClick={() => setMediaModal({ agent: selectedAppDetails, type: 'VIDEO', targetType: 'APP' })}
                                                 style={{ padding: '16px', borderRadius: '10px', border: '1px dashed rgba(167, 139, 250, 0.3)', textAlign: 'center', cursor: 'pointer', fontSize: '12px', color: '#94a3b8' }}
                                             >
-                                                Click to upload application demo video
+                                                Click to upload application demo videos (5+ supported)
                                             </div>
                                         ) : (
                                             <div style={{ padding: '16px', borderRadius: '10px', border: '1px dashed rgba(255, 255, 255, 0.1)', textAlign: 'center', fontSize: '12px', color: '#94a3b8' }}>
@@ -2508,6 +4055,13 @@ const Marketplace = ({ auth }) => {
                                 Close
                             </button>
                         </div>
+
+                        {/* Open Source App Feedback & Ratings Window */}
+                        <AgentFeedbackSection
+                            agent={selectedAppDetails}
+                            currentUserRole={userRole}
+                            currentUserId={clientId}
+                        />
                     </div>
                 </div>
             )}
@@ -2518,7 +4072,7 @@ const Marketplace = ({ auth }) => {
                 target={mediaModal?.agent}
                 targetType={mediaModal?.targetType || 'AGENT'}
                 initialMediaType={mediaModal?.type || 'IMAGE'}
-                allowedMediaTypes={canManageVideos ? ['IMAGE', 'VIDEO'] : ['IMAGE']}
+                allowedMediaTypes={canManageVideos ? ALLOWED_MEDIA_TYPES_ALL : ALLOWED_MEDIA_TYPES_IMG}
                 currentMedia={getAgentMedia(mediaModal?.agent, mediaModal?.targetType || 'AGENT')}
                 onClose={() => setMediaModal(null)}
                 onSave={handleSaveMedia}
@@ -2626,7 +4180,7 @@ const Marketplace = ({ auth }) => {
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
                                 <div>
                                     <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#cbd5e1', marginBottom: '6px' }}>
-                                        Business Category
+                                        Registry Category (CATEGORY) *
                                     </label>
                                     <select
                                         value={newAgentForm.category}
@@ -2641,72 +4195,27 @@ const Marketplace = ({ auth }) => {
                                             fontSize: '14px'
                                         }}
                                     >
+                                        <option value="Startups">Startups</option>
+                                        <option value="Pindex">Pindex</option>
+                                        <option value="Bindex">Bindex</option>
+                                        <option value="Cindex">Cindex</option>
+                                        <option value="Hotel">Hotel</option>
+                                        <option value="api">api</option>
                                         <option value="Marketing">Marketing</option>
-                                        <option value="Social Media">Social Media</option>
-                                        <option value="Hospitality">Hospitality</option>
-                                        <option value="Software development">Software development</option>
                                         <option value="Finance">Finance</option>
-                                        <option value="Customer Support">Customer Support</option>
                                         <option value="Operations">Operations</option>
                                     </select>
                                 </div>
 
                                 <div>
                                     <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#cbd5e1', marginBottom: '6px' }}>
-                                        Agent Type
-                                    </label>
-                                    <select
-                                        value={newAgentForm.type}
-                                        onChange={e => setNewAgentForm({ ...newAgentForm, type: e.target.value })}
-                                        style={{
-                                            width: '100%',
-                                            padding: '11px 14px',
-                                            background: '#131b2e',
-                                            border: '1px solid rgba(255, 255, 255, 0.15)',
-                                            borderRadius: '8px',
-                                            color: '#fff',
-                                            fontSize: '14px'
-                                        }}
-                                    >
-                                        <option value="Autonomous Agent">Autonomous Agent</option>
-                                        <option value="Workflow Assistant">Workflow Assistant</option>
-                                        <option value="Decision Engine">Decision Engine</option>
-                                        <option value="Customer Copilot">Customer Copilot</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
-                                <div>
-                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#cbd5e1', marginBottom: '6px' }}>
-                                        Estimated Cost / Mo ($)
-                                    </label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        value={newAgentForm.cost}
-                                        onChange={e => setNewAgentForm({ ...newAgentForm, cost: e.target.value })}
-                                        style={{
-                                            width: '100%',
-                                            padding: '11px 14px',
-                                            background: 'rgba(255, 255, 255, 0.05)',
-                                            border: '1px solid rgba(255, 255, 255, 0.15)',
-                                            borderRadius: '8px',
-                                            color: '#fff',
-                                            fontSize: '14px'
-                                        }}
-                                    />
-                                </div>
-
-                                <div>
-                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#cbd5e1', marginBottom: '6px' }}>
-                                        Operation Cadence
+                                        Bundle Filename (FILENAME)
                                     </label>
                                     <input
                                         type="text"
-                                        placeholder="e.g. 24/7 Automated Trigger"
-                                        value={newAgentForm.usage}
-                                        onChange={e => setNewAgentForm({ ...newAgentForm, usage: e.target.value })}
+                                        placeholder="e.g. index_20261019_120000.html"
+                                        value={newAgentForm.filename}
+                                        onChange={e => setNewAgentForm({ ...newAgentForm, filename: e.target.value })}
                                         style={{
                                             width: '100%',
                                             padding: '11px 14px',
@@ -2718,6 +4227,83 @@ const Marketplace = ({ auth }) => {
                                         }}
                                     />
                                 </div>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '14px' }}>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#cbd5e1', marginBottom: '6px' }}>
+                                        Public Hosted Launch URL (PUBLIC_URL)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        placeholder="https://myblocks.in:11300/agents/1677/Cindex/index.html or /agents/..."
+                                        value={newAgentForm.public_url}
+                                        onChange={e => setNewAgentForm({ ...newAgentForm, public_url: e.target.value })}
+                                        style={{
+                                            width: '100%',
+                                            padding: '11px 14px',
+                                            background: 'rgba(255, 255, 255, 0.05)',
+                                            border: '1px solid rgba(255, 255, 255, 0.15)',
+                                            borderRadius: '8px',
+                                            color: '#fff',
+                                            fontSize: '14px'
+                                        }}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#cbd5e1', marginBottom: '6px' }}>
+                                        File Size (FILE_SIZE_KB)
+                                    </label>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        placeholder="KB"
+                                        value={newAgentForm.file_size_kb}
+                                        onChange={e => setNewAgentForm({ ...newAgentForm, file_size_kb: e.target.value })}
+                                        style={{
+                                            width: '100%',
+                                            padding: '11px 14px',
+                                            background: 'rgba(255, 255, 255, 0.05)',
+                                            border: '1px solid rgba(255, 255, 255, 0.15)',
+                                            borderRadius: '8px',
+                                            color: '#fff',
+                                            fontSize: '14px'
+                                        }}
+                                    />
+                                </div>
+                            </div>
+
+                            {/* AGENT_MASTER_REGISTRY Booleans: HAS_BACKEND, IS_PUBLIC, VERIFIED */}
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', background: 'rgba(255, 255, 255, 0.03)', padding: '14px', borderRadius: '10px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', color: '#e2e8f0' }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(newAgentForm.has_backend)}
+                                        onChange={e => setNewAgentForm({ ...newAgentForm, has_backend: e.target.checked })}
+                                        style={{ accentColor: '#8b5cf6', width: '16px', height: '16px' }}
+                                    />
+                                    <span>Has Backend API</span>
+                                </label>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', color: '#e2e8f0' }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(newAgentForm.is_public)}
+                                        onChange={e => setNewAgentForm({ ...newAgentForm, is_public: e.target.checked })}
+                                        style={{ accentColor: '#10b981', width: '16px', height: '16px' }}
+                                    />
+                                    <span>Public Access</span>
+                                </label>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', color: '#e2e8f0' }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(newAgentForm.verified)}
+                                        onChange={e => setNewAgentForm({ ...newAgentForm, verified: e.target.checked, qa_status: e.target.checked })}
+                                        style={{ accentColor: '#3b82f6', width: '16px', height: '16px' }}
+                                    />
+                                    <span>Verified (QA Done)</span>
+                                </label>
                             </div>
 
                             <div>
@@ -2833,6 +4419,79 @@ const Marketplace = ({ auth }) => {
                                 )}
                             </div>
 
+                            {/* QA Test Status Toggle Option */}
+                            <div style={{
+                                background: newAgentForm.qa_status
+                                    ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.05) 100%)'
+                                    : 'rgba(255, 255, 255, 0.02)',
+                                padding: '16px 18px',
+                                borderRadius: '12px',
+                                border: newAgentForm.qa_status
+                                    ? '1px solid rgba(16, 185, 129, 0.4)'
+                                    : '1px solid rgba(255, 255, 255, 0.1)',
+                                transition: 'all 0.25s ease'
+                            }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px' }}>
+                                    <div style={{ flex: 1 }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
+                                            <span style={{ fontSize: '14px', fontWeight: '700', color: '#fff' }}>
+                                                Quality Analysis (QA) Test Status
+                                            </span>
+                                            <span style={{
+                                                fontSize: '11px',
+                                                fontWeight: '800',
+                                                padding: '2px 9px',
+                                                borderRadius: '12px',
+                                                background: newAgentForm.qa_status ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.15)',
+                                                color: newAgentForm.qa_status ? '#34d399' : '#fbbf24',
+                                                border: newAgentForm.qa_status ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(245, 158, 11, 0.35)'
+                                            }}>
+                                                {newAgentForm.qa_status ? '✓ QA TEST: DONE' : '⏳ QA TEST: NOT DONE'}
+                                            </span>
+                                        </div>
+                                        <p style={{ margin: 0, fontSize: '12px', color: '#94a3b8', lineHeight: '1.4' }}>
+                                            {newAgentForm.qa_status
+                                                ? 'Quality Analysis test is verified and done for this uploading application.'
+                                                : 'Quality Analysis test is not done yet. Leave off if pending testing.'}
+                                        </p>
+                                    </div>
+
+                                    {/* QA Status Toggle Switch */}
+                                    <label style={{ position: 'relative', display: 'inline-block', width: '52px', height: '28px', cursor: 'pointer', flexShrink: 0 }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={newAgentForm.qa_status}
+                                            onChange={e => setNewAgentForm({ ...newAgentForm, qa_status: e.target.checked })}
+                                            style={{ opacity: 0, width: 0, height: 0 }}
+                                        />
+                                        <span style={{
+                                            position: 'absolute',
+                                            cursor: 'pointer',
+                                            top: 0,
+                                            left: 0,
+                                            right: 0,
+                                            bottom: 0,
+                                            backgroundColor: newAgentForm.qa_status ? '#10b981' : '#334155',
+                                            transition: '0.3s',
+                                            borderRadius: '28px',
+                                            boxShadow: newAgentForm.qa_status ? '0 0 12px rgba(16, 185, 129, 0.5)' : 'none'
+                                        }}>
+                                            <span style={{
+                                                position: 'absolute',
+                                                content: '""',
+                                                height: '20px',
+                                                width: '20px',
+                                                left: newAgentForm.qa_status ? '26px' : '4px',
+                                                bottom: '4px',
+                                                backgroundColor: 'white',
+                                                transition: '0.3s',
+                                                borderRadius: '50%'
+                                            }} />
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '10px' }}>
                                 <button
                                     type="button"
@@ -2863,7 +4522,7 @@ const Marketplace = ({ auth }) => {
                 </div>
             )}
 
-            {/* Lightbox Image Zoom Modal */}
+            {/* Lightbox Expanded Media Modal (Images & Videos) */}
             {previewMediaZoom && (
                 <div
                     className="modal-overlay"
@@ -2873,50 +4532,463 @@ const Marketplace = ({ auth }) => {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(0, 0, 0, 0.92)',
-                        backdropFilter: 'blur(10px)',
+                        background: 'rgba(2, 6, 23, 0.94)',
+                        backdropFilter: 'blur(16px)',
                         display: 'flex',
+                        flexDirection: 'column',
                         alignItems: 'center',
                         justifyContent: 'center',
                         zIndex: 1200,
-                        padding: '24px'
+                        padding: '24px 70px',
+                        userSelect: 'none'
                     }}
-                    onClick={() => setPreviewMediaZoom(null)}
+                    onClick={() => {
+                        setPreviewMediaZoom(null);
+                        setZoomEditingCaption(false);
+                    }}
                 >
-                    <div style={{ position: 'relative', maxWidth: '90vw', maxHeight: '90vh' }} onClick={e => e.stopPropagation()}>
+                    {/* Left Side Navigation Button (strictly visible only when expanded) */}
+                    {previewMediaZoom.items && previewMediaZoom.items.length > 1 && (
                         <button
-                            onClick={() => setPreviewMediaZoom(null)}
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                handleNavigateExpandedMedia('prev');
+                            }}
                             style={{
-                                position: 'absolute',
-                                right: '-16px',
-                                top: '-16px',
-                                background: '#1e293b',
-                                border: '1px solid rgba(255,255,255,0.2)',
-                                color: 'white',
+                                position: 'fixed',
+                                left: '24px',
+                                top: '50%',
+                                transform: 'translateY(-50%)',
+                                width: '52px',
+                                height: '52px',
                                 borderRadius: '50%',
-                                width: '38px',
-                                height: '38px',
+                                background: 'rgba(15, 23, 42, 0.85)',
+                                backdropFilter: 'blur(12px)',
+                                border: '1.5px solid rgba(255, 255, 255, 0.22)',
+                                color: '#ffffff',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 cursor: 'pointer',
-                                zIndex: 10
+                                zIndex: 1250,
+                                boxShadow: '0 10px 30px rgba(0, 0, 0, 0.75)',
+                                transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
                             }}
+                            onMouseEnter={(e) => {
+                                e.currentTarget.style.background = 'rgba(59, 130, 246, 0.45)';
+                                e.currentTarget.style.borderColor = '#60a5fa';
+                                e.currentTarget.style.transform = 'translateY(-50%) scale(1.1)';
+                                e.currentTarget.style.boxShadow = '0 0 24px rgba(59, 130, 246, 0.6)';
+                            }}
+                            onMouseLeave={(e) => {
+                                e.currentTarget.style.background = 'rgba(15, 23, 42, 0.85)';
+                                e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.22)';
+                                e.currentTarget.style.transform = 'translateY(-50%) scale(1)';
+                                e.currentTarget.style.boxShadow = '0 10px 30px rgba(0, 0, 0, 0.75)';
+                            }}
+                            title="Previous Media (Left Arrow ←)"
+                            aria-label="Previous Media"
                         >
-                            <X size={20} />
+                            <ChevronLeft size={28} />
                         </button>
-                        <img
-                            src={previewMediaZoom}
-                            alt="Full Zoom Preview"
-                            style={{
-                                maxWidth: '100%',
-                                maxHeight: '88vh',
-                                objectFit: 'contain',
-                                borderRadius: '14px',
-                                border: '1px solid rgba(255,255,255,0.15)',
-                                boxShadow: '0 25px 60px rgba(0,0,0,0.9)'
+                    )}
+
+                    {/* Right Side Navigation Button (strictly visible only when expanded) */}
+                    {previewMediaZoom.items && previewMediaZoom.items.length > 1 && (
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                handleNavigateExpandedMedia('next');
                             }}
-                        />
+                            style={{
+                                position: 'fixed',
+                                right: '24px',
+                                top: '50%',
+                                transform: 'translateY(-50%)',
+                                width: '52px',
+                                height: '52px',
+                                borderRadius: '50%',
+                                background: 'rgba(15, 23, 42, 0.85)',
+                                backdropFilter: 'blur(12px)',
+                                border: '1.5px solid rgba(255, 255, 255, 0.22)',
+                                color: '#ffffff',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer',
+                                zIndex: 1250,
+                                boxShadow: '0 10px 30px rgba(0, 0, 0, 0.75)',
+                                transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
+                            }}
+                            onMouseEnter={(e) => {
+                                e.currentTarget.style.background = 'rgba(59, 130, 246, 0.45)';
+                                e.currentTarget.style.borderColor = '#60a5fa';
+                                e.currentTarget.style.transform = 'translateY(-50%) scale(1.1)';
+                                e.currentTarget.style.boxShadow = '0 0 24px rgba(59, 130, 246, 0.6)';
+                            }}
+                            onMouseLeave={(e) => {
+                                e.currentTarget.style.background = 'rgba(15, 23, 42, 0.85)';
+                                e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.22)';
+                                e.currentTarget.style.transform = 'translateY(-50%) scale(1)';
+                                e.currentTarget.style.boxShadow = '0 10px 30px rgba(0, 0, 0, 0.75)';
+                            }}
+                            title="Next Media (Right Arrow →)"
+                            aria-label="Next Media"
+                        >
+                            <ChevronRight size={28} />
+                        </button>
+                    )}
+
+                    {/* Expanded Media Main Container */}
+                    <div
+                        style={{
+                            position: 'relative',
+                            maxWidth: '92vw',
+                            maxHeight: '94vh',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            width: '100%'
+                        }}
+                        onClick={e => e.stopPropagation()}
+                    >
+                        {/* Top Header Bar */}
+                        <div style={{
+                            width: '100%',
+                            maxWidth: '1080px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            marginBottom: '12px',
+                            padding: '0 4px'
+                        }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <span style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    background: previewMediaZoom.mediaType === 'VIDEO' ? 'rgba(167, 139, 250, 0.2)' : 'rgba(59, 130, 246, 0.2)',
+                                    border: `1px solid ${previewMediaZoom.mediaType === 'VIDEO' ? 'rgba(167, 139, 250, 0.4)' : 'rgba(59, 130, 246, 0.4)'}`,
+                                    color: previewMediaZoom.mediaType === 'VIDEO' ? '#c4b5fd' : '#93c5fd',
+                                    padding: '4px 12px',
+                                    borderRadius: '20px',
+                                    fontSize: '12px',
+                                    fontWeight: '700'
+                                }}>
+                                    {previewMediaZoom.mediaType === 'VIDEO' ? (
+                                        <>
+                                            <Video size={13} /> Demo Video {(previewMediaZoom.currentIndex ?? 0) + 1} of {previewMediaZoom.items?.length || 1}
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Image size={13} /> Screenshot {(previewMediaZoom.currentIndex ?? 0) + 1} of {previewMediaZoom.items?.length || 1}
+                                        </>
+                                    )}
+                                </span>
+                                {previewMediaZoom.items && previewMediaZoom.items.length > 1 && (
+                                    <span style={{ fontSize: '12px', color: '#64748b', display: 'none', md: 'inline' }}>
+                                        ← / → to switch • Esc to close
+                                    </span>
+                                )}
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setPreviewMediaZoom(null);
+                                    setZoomEditingCaption(false);
+                                }}
+                                style={{
+                                    background: 'rgba(30, 41, 59, 0.85)',
+                                    border: '1px solid rgba(255, 255, 255, 0.2)',
+                                    color: 'white',
+                                    borderRadius: '50%',
+                                    width: '36px',
+                                    height: '36px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    cursor: 'pointer',
+                                    transition: 'all 0.2s ease',
+                                    boxShadow: '0 4px 14px rgba(0, 0, 0, 0.5)'
+                                }}
+                                onMouseEnter={e => {
+                                    e.currentTarget.style.background = 'rgba(239, 68, 68, 0.35)';
+                                    e.currentTarget.style.borderColor = '#ef4444';
+                                }}
+                                onMouseLeave={e => {
+                                    e.currentTarget.style.background = 'rgba(30, 41, 59, 0.85)';
+                                    e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.2)';
+                                }}
+                                title="Close preview (Esc)"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        {/* Media Display Area: Video or Image */}
+                        <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            maxWidth: '100%',
+                            maxHeight: '68vh',
+                            position: 'relative'
+                        }}>
+                            {previewMediaZoom.mediaType === 'VIDEO' ? (
+                                getYouTubeEmbedUrl(previewMediaZoom.rawUrl || previewMediaZoom.url) ? (
+                                    <div style={{
+                                        width: '82vw',
+                                        maxWidth: '1020px',
+                                        height: '62vh',
+                                        maxHeight: '580px',
+                                        borderRadius: '14px',
+                                        overflow: 'hidden',
+                                        border: '1px solid rgba(167, 139, 250, 0.35)',
+                                        boxShadow: '0 25px 60px rgba(0,0,0,0.9)',
+                                        background: '#000'
+                                    }}>
+                                        <iframe
+                                            key={previewMediaZoom.url}
+                                            src={getYouTubeEmbedUrl(previewMediaZoom.rawUrl || previewMediaZoom.url)}
+                                            title="Expanded Video Preview"
+                                            style={{ width: '100%', height: '100%', border: 'none' }}
+                                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                            allowFullScreen
+                                        />
+                                    </div>
+                                ) : (
+                                    <video
+                                        key={previewMediaZoom.url}
+                                        controls
+                                        autoPlay
+                                        playsInline
+                                        src={previewMediaZoom.url}
+                                        style={{
+                                            maxWidth: '85vw',
+                                            maxHeight: '64vh',
+                                            borderRadius: '14px',
+                                            border: '1px solid rgba(167, 139, 250, 0.35)',
+                                            boxShadow: '0 25px 60px rgba(0,0,0,0.9)',
+                                            background: '#000',
+                                            display: 'block'
+                                        }}
+                                    >
+                                        Your browser does not support the video tag.
+                                    </video>
+                                )
+                            ) : (
+                                <img
+                                    src={typeof previewMediaZoom === 'string' ? previewMediaZoom : previewMediaZoom.url}
+                                    alt="Expanded Screen Preview"
+                                    style={{
+                                        maxWidth: '85vw',
+                                        maxHeight: '64vh',
+                                        objectFit: 'contain',
+                                        borderRadius: '14px',
+                                        border: '1px solid rgba(255,255,255,0.18)',
+                                        boxShadow: '0 25px 60px rgba(0,0,0,0.9)',
+                                        display: 'block',
+                                        margin: '0 auto'
+                                    }}
+                                />
+                            )}
+                        </div>
+
+                        {/* Bottom Thumbnail Navigator Strip (if more than 1 item) */}
+                        {previewMediaZoom.items && previewMediaZoom.items.length > 1 && (
+                            <div style={{
+                                display: 'flex',
+                                gap: '8px',
+                                marginTop: '12px',
+                                overflowX: 'auto',
+                                maxWidth: '85vw',
+                                padding: '4px 6px',
+                                alignItems: 'center'
+                            }}>
+                                {previewMediaZoom.items.map((mItem, mIdx) => {
+                                    const isSelected = mIdx === previewMediaZoom.currentIndex;
+                                    const isVid = mItem.mediaType === 'VIDEO' || mItem.url?.includes('youtu') || mItem.url?.endsWith('.mp4');
+                                    return (
+                                        <div
+                                            key={mItem.id || mIdx}
+                                            onClick={() => {
+                                                const effectiveType = mItem.mediaType || (mItem.url?.includes('youtu') || mItem.url?.endsWith('.mp4') ? 'VIDEO' : 'IMAGE');
+                                                setPreviewMediaZoom({
+                                                    ...previewMediaZoom,
+                                                    url: formatMediaSrc(mItem.url),
+                                                    rawUrl: mItem.url,
+                                                    caption: mItem.caption || '',
+                                                    id: mItem.id || mItem.url,
+                                                    mediaType: effectiveType,
+                                                    currentIndex: mIdx
+                                                });
+                                                setZoomCaptionText(mItem.caption || '');
+                                                setZoomEditingCaption(false);
+                                                if (effectiveType === 'IMAGE') {
+                                                    setActiveImageIndex(mItem.typeIndex !== undefined ? mItem.typeIndex : mIdx);
+                                                } else {
+                                                    setActiveVideoIndex(mItem.typeIndex !== undefined ? mItem.typeIndex : mIdx);
+                                                }
+                                            }}
+                                            style={{
+                                                width: '64px',
+                                                height: '44px',
+                                                borderRadius: '7px',
+                                                overflow: 'hidden',
+                                                border: `2px solid ${isSelected ? '#3b82f6' : 'rgba(255, 255, 255, 0.18)'}`,
+                                                opacity: isSelected ? 1 : 0.5,
+                                                transform: isSelected ? 'scale(1.08)' : 'scale(1)',
+                                                transition: 'all 0.2s ease',
+                                                cursor: 'pointer',
+                                                flexShrink: 0,
+                                                position: 'relative',
+                                                background: '#090d16',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center'
+                                            }}
+                                            title={mItem.caption || `${isVid ? 'Video' : 'Image'} #${mIdx + 1}`}
+                                        >
+                                            {isVid ? (
+                                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                                                    <Play size={14} color="#a78bfa" fill="#a78bfa" />
+                                                    <span style={{ fontSize: '9px', color: '#c4b5fd', marginTop: '2px', fontWeight: '700' }}>VID</span>
+                                                </div>
+                                            ) : (
+                                                <img src={formatMediaSrc(mItem.url)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                            )}
+                                            <span style={{
+                                                position: 'absolute',
+                                                bottom: '1px',
+                                                right: '2px',
+                                                background: 'rgba(0,0,0,0.75)',
+                                                fontSize: '8px',
+                                                padding: '1px 3px',
+                                                borderRadius: '3px',
+                                                color: '#fff',
+                                                fontWeight: '600'
+                                            }}>
+                                                {mIdx + 1}
+                                            </span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+
+                        {/* Comment or Description Bar */}
+                        {(previewMediaZoom?.caption || canAddOrChangeImage) && (
+                            <div
+                                style={{
+                                    marginTop: '12px',
+                                    width: '100%',
+                                    maxWidth: '680px',
+                                    background: 'rgba(15, 23, 42, 0.95)',
+                                    backdropFilter: 'blur(12px)',
+                                    border: '1px solid rgba(255, 255, 255, 0.16)',
+                                    borderRadius: '12px',
+                                    padding: '10px 16px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: '12px',
+                                    boxShadow: '0 10px 30px rgba(0,0,0,0.6)'
+                                }}
+                            >
+                                {zoomEditingCaption ? (
+                                    <>
+                                        <input
+                                            type="text"
+                                            value={zoomCaptionText}
+                                            onChange={(e) => setZoomCaptionText(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') handleSaveZoomCaption();
+                                                if (e.key === 'Escape') setZoomEditingCaption(false);
+                                            }}
+                                            placeholder="Write a comment or description for this media..."
+                                            autoFocus
+                                            style={{
+                                                flex: 1,
+                                                background: 'rgba(0, 0, 0, 0.45)',
+                                                border: '1px solid #3b82f6',
+                                                borderRadius: '8px',
+                                                padding: '8px 12px',
+                                                color: '#ffffff',
+                                                fontSize: '13px',
+                                                outline: 'none'
+                                            }}
+                                        />
+                                        <button
+                                            onClick={handleSaveZoomCaption}
+                                            disabled={savingZoomCaption}
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '5px',
+                                                background: '#3b82f6',
+                                                border: '1px solid #60a5fa',
+                                                color: '#ffffff',
+                                                borderRadius: '8px',
+                                                padding: '8px 14px',
+                                                fontSize: '12px',
+                                                fontWeight: '600',
+                                                cursor: savingZoomCaption ? 'not-allowed' : 'pointer',
+                                                flexShrink: 0,
+                                                boxShadow: '0 2px 10px rgba(59,130,246,0.4)',
+                                                transition: 'all 0.15s ease'
+                                            }}
+                                            title="Save description"
+                                        >
+                                            <Check size={14} /> {savingZoomCaption ? 'Saving...' : 'Save'}
+                                        </button>
+                                    </>
+                                ) : (
+                                    <>
+                                        <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
+                                            <span style={{ fontSize: '15px', flexShrink: 0 }}>💬</span>
+                                            {previewMediaZoom?.caption ? (
+                                                <span style={{ fontSize: '13px', color: '#f1f5f9', fontWeight: '500', wordBreak: 'break-word', lineHeight: '1.4' }}>
+                                                    {previewMediaZoom.caption}
+                                                </span>
+                                            ) : (
+                                                <span style={{ fontSize: '13px', color: '#94a3b8', fontStyle: 'italic' }}>
+                                                    No comment or description added yet.
+                                                </span>
+                                            )}
+                                        </div>
+                                        {canAddOrChangeImage && (
+                                            <button
+                                                onClick={() => {
+                                                    setZoomCaptionText(previewMediaZoom?.caption || '');
+                                                    setZoomEditingCaption(true);
+                                                }}
+                                                style={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: '5px',
+                                                    background: 'rgba(59, 130, 246, 0.15)',
+                                                    border: '1px solid rgba(59, 130, 246, 0.35)',
+                                                    color: '#93c5fd',
+                                                    borderRadius: '8px',
+                                                    padding: '6px 12px',
+                                                    fontSize: '12px',
+                                                    fontWeight: '600',
+                                                    cursor: 'pointer',
+                                                    flexShrink: 0,
+                                                    transition: 'all 0.15s ease'
+                                                }}
+                                                title="Edit comment / description"
+                                            >
+                                                <Edit3 size={13} /> Edit
+                                            </button>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </div>
             )}

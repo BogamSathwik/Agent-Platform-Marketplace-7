@@ -1,0 +1,99 @@
+{
+  "1": {
+    "agentId": "1",
+    "comments": [
+      {
+        "id": "cmt-1792229928189-38uect",
+        "agentId": "1",
+        "authorName": "USER User",
+        "authorRole": "USER",
+        "text": "great agent i need it",
+        "createdAt": "2026-10-17T09:38:48.189Z"
+      },
+      {
+        "id": "cmt-1792229722890-ks3rtd",
+        "agentId": "1",
+        "authorName": "Platform Admin",
+        "authorRole": "ADMIN",
+        "text": "This code generator handles complex regex pipelines smoothly.",
+        "createdAt": "2026-10-17T09:35:22.890Z"
+      },
+      {
+        "id": "cmt-1-1",
+        "agentId": "1",
+        "authorName": "Alex Mercer (AI Architect)",
+        "authorRole": "Expert",
+        "text": "Tested this agent with live enterprise webhook triggers. Execution latency averages under 350ms with zero packet drop.",
+        "createdAt": "2026-10-16T09:35:22.890Z"
+      },
+      {
+        "id": "cmt-1-2",
+        "agentId": "1",
+        "authorName": "System Administrator",
+        "authorRole": "Admin",
+        "text": "New model update applied yesterday to further improve memory optimization during high-load scheduling.",
+        "createdAt": "2026-10-14T09:35:22.890Z"
+      }
+    ],
+    "feedbacks": [
+      {
+        "id": "fb-1792228740125-ocx3g5",
+        "clientId": "CLI-1001",
+        "authorName": "Platform Admin",
+        "authorRole": "ADMIN",
+        "improvements": "Add direct Git PR integration for one-click commits.",
+        "problems": "Minor syntax formatting adjustments needed for TypeScript strict mode.",
+        "overallExperience": "Extremely reliable autonomous code synthesis with stellar accuracy.",
+        "createdAt": "2026-10-17T09:19:00.125Z"
+      },
+      {
+        "id": "seed-1-1",
+        "clientId": "CLI-1001",
+        "authorName": "Marcus Vance",
+        "authorRole": "Client",
+        "improvements": "Support for scheduled automatic batch exports every Sunday evening.",
+        "problems": "Initial token configuration took a quick retry, but ran smoothly ever since.",
+        "overallExperience": "Exceptional automation performance. It drastically cut down routine turnaround time from 4 hours to just 15 minutes.",
+        "createdAt": "2026-10-15T09:19:00.125Z"
+      },
+      {
+        "id": "seed-1-2",
+        "clientId": "CLI-1001",
+        "authorName": "Sarah Jenkins",
+        "authorRole": "Customer",
+        "improvements": "Would be helpful to get a direct Slack or webhook alert if an unexpected exception occurs.",
+        "problems": "Slight latency when processing more than 50 simultaneous tasks in parallel.",
+        "overallExperience": "Solid accuracy and clean output format. High reliability for day-to-day operations.",
+        "createdAt": "2026-10-12T09:19:00.125Z"
+      }
+    ],
+    "ratings": [
+      {
+        "id": "rt-fb-1792228740125-ocx3g5",
+        "clientId": "CLI-1001",
+        "authorName": "Platform Admin",
+        "rating": 5,
+        "reviewNote": "Extremely reliable autonomous code synthesis with stellar accuracy.",
+        "createdAt": "2026-10-17T09:19:00.125Z"
+      },
+      {
+        "id": "rt-seed-1-1",
+        "clientId": "CLI-1001",
+        "authorName": "Marcus Vance",
+        "rating": 5,
+        "reviewNote": "Exceptional automation performance. It drastically cut down routine turnaround time from 4 hours to just 15 minutes.",
+        "createdAt": "2026-10-15T09:19:00.125Z"
+      },
+      {
+        "id": "rt-seed-1-2",
+        "clientId": "CLI-1001",
+        "authorName": "Sarah Jenkins",
+        "rating": 4,
+        "reviewNote": "Solid accuracy and clean output format. High reliability for day-to-day operations.",
+        "createdAt": "2026-10-12T09:19:00.125Z"
+      }
+    ],
+    "averageRating": 4.7,
+    "totalRatings": 3
+  }
+}

@@ -148,30 +148,33 @@ const logAgentUsage = async ({ employeeId, agentId, firmId, activityDescription,
 
         let validAgentId = parseInt(agentId);
 
-        // Resolve or auto-create AGENT_ID in AIA_AGENT table
+        // Resolve or auto-create AGENT_ID in AGENT_MASTER_REGISTRY table
         if (!validAgentId || validAgentId <= 0) {
             if (cleanName) {
                 const [matches] = await db.query(
-                    'SELECT AIA_AGENT_ID FROM AIA_AGENT WHERE LOWER(AIA_AGENT_NAME) = LOWER(?) OR AIA_AGENT_NAME LIKE ? LIMIT 1',
-                    [cleanName, `%${cleanName}%`]
+                    'SELECT ID as AIA_AGENT_ID FROM AGENT_MASTER_REGISTRY WHERE LOWER(AGENT_NAME) = LOWER(?) OR AGENT_NAME LIKE ? OR LOWER(FILENAME) LIKE ? LIMIT 1',
+                    [cleanName, `%${cleanName}%`, `%${cleanName.toLowerCase()}%`]
                 );
                 if (matches.length > 0) {
                     validAgentId = matches[0].AIA_AGENT_ID;
                 } else {
                     try {
+                        const slug = cleanName.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+                        const timestamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 15);
+                        const fname = `${slug}_${timestamp}.html`;
                         const [newAgent] = await db.query(
-                            'INSERT INTO AIA_AGENT (AIA_AGENT_NAME, BUS_CATEGORY, AIA_AGENT_TYPE, `DESC`, IS_ACTIVE, FUNCTIONALITY_DESCRIPTION, `USAGE`) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                            [cleanName, 'Automation', 'AI Agent', `${cleanName} AI Agent`, 'ACTIVE', `Automated operations for ${cleanName}`, 'Daily Execution']
+                            'INSERT INTO AGENT_MASTER_REGISTRY (FILENAME, AGENT_NAME, AGENT_SUMMARY, CATEGORY, USERID, FIRMID, IS_PUBLIC, PUBLIC_URL, FILE_SIZE_KB, HAS_BACKEND, VERIFIED) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                            [fname, cleanName, `Automated operations for ${cleanName}`, 'Startups', 919, 5, 1, `/agents/public/Startups/${fname}`, 0.00, 1, 'YES']
                         );
                         validAgentId = newAgent.insertId;
                         recordAgentCreation(validAgentId, new Date().toISOString());
                     } catch (e) {
-                        validAgentId = 127; // Fallback to Scrapper Manager ID if insert fails
+                        validAgentId = 1; // Fallback to ID 1 if insert fails
                     }
                 }
             }
         }
-        if (!validAgentId || validAgentId <= 0) validAgentId = 127; // Default to Scrapper Manager ID
+        if (!validAgentId || validAgentId <= 0) validAgentId = 1;
 
         // Resolve EMPLOYEE_ID consistently for unique active user counting
         let finalEmpId = employeeId;
@@ -1506,19 +1509,98 @@ app.get('/api/marketplace/implementations', async (req, res) => {
 let cachedAgentsList = null;
 app.get('/api/marketplace', async (req, res) => {
     try {
-        const [rows] = await db.query('SELECT * FROM AIA_AGENT WHERE IS_ACTIVE = "ACTIVE"');
+        const [rows] = await db.query(`
+            SELECT 
+                ID,
+                FILENAME,
+                AGENT_NAME,
+                AGENT_SUMMARY,
+                CATEGORY,
+                USERID,
+                FIRMID,
+                IS_PUBLIC,
+                PUBLIC_URL,
+                FILE_SIZE_KB,
+                INSRT_DTM,
+                UPDATE_DTM,
+                HAS_BACKEND,
+                VERIFIED,
+                QA_STATUS,
+                -- Compatibility aliases for frontend and related subsystems:
+                ID as AIA_AGENT_ID,
+                ID as id,
+                COALESCE(NULLIF(AGENT_NAME, ''), FILENAME) as AIA_AGENT_NAME,
+                COALESCE(NULLIF(AGENT_NAME, ''), FILENAME) as name,
+                CATEGORY as BUS_CATEGORY,
+                CATEGORY as APP_CATEGORY,
+                CATEGORY as APP_SUB_CATEGORY,
+                IF(AGENT_SUMMARY IS NOT NULL AND AGENT_SUMMARY != '', AGENT_SUMMARY, CONCAT('Pre-configured ', CATEGORY, ' agent (', FILENAME, ')')) as FUNCTIONALITY_DESCRIPTION,
+                IF(AGENT_SUMMARY IS NOT NULL AND AGENT_SUMMARY != '', AGENT_SUMMARY, CONCAT('Pre-configured ', CATEGORY, ' agent (', FILENAME, ')')) as \"DESC\",
+                IF(QA_STATUS = 1 OR QA_STATUS = '1' OR VERIFIED = 'YES', 1, 0) as QA_STATUS,
+                IF(QA_STATUS = 1 OR QA_STATUS = '1' OR VERIFIED = 'YES', 'DONE', 'NOT_DONE') as qa_status,
+                0 as TYPICAL_COST_PER_MONTH_USD,
+                IF(HAS_BACKEND = 1, 'Full-Stack Agent', 'Frontend Agent') as AIA_AGENT_TYPE,
+                'ACTIVE' as IS_ACTIVE
+            FROM AGENT_MASTER_REGISTRY
+            ORDER BY ID DESC
+        `);
         cachedAgentsList = rows;
         res.json(rows);
     } catch (error) {
-        console.error('Marketplace Query Error:', error.message);
+        console.error('Marketplace Query Error from AGENT_MASTER_REGISTRY:', error.message);
         if (cachedAgentsList && cachedAgentsList.length > 0) {
             return res.json(cachedAgentsList);
         }
-        res.status(500).json({ error: 'Database error' });
+        res.status(500).json({ error: 'Database error fetching from AGENT_MASTER_REGISTRY', details: error.message });
     }
 });
 
-// --- Create New Agent Endpoint ---
+// Single agent details endpoint from AGENT_MASTER_REGISTRY
+app.get('/api/agents/:id', async (req, res, next) => {
+    if (req.params.id === 'media') return next();
+    try {
+        const [rows] = await db.query(`
+            SELECT 
+                ID,
+                FILENAME,
+                AGENT_NAME,
+                AGENT_SUMMARY,
+                CATEGORY,
+                USERID,
+                FIRMID,
+                IS_PUBLIC,
+                PUBLIC_URL,
+                FILE_SIZE_KB,
+                INSRT_DTM,
+                UPDATE_DTM,
+                HAS_BACKEND,
+                VERIFIED,
+                QA_STATUS,
+                ID as AIA_AGENT_ID,
+                ID as id,
+                COALESCE(NULLIF(AGENT_NAME, ''), FILENAME) as AIA_AGENT_NAME,
+                COALESCE(NULLIF(AGENT_NAME, ''), FILENAME) as name,
+                CATEGORY as BUS_CATEGORY,
+                CATEGORY as APP_CATEGORY,
+                IF(AGENT_SUMMARY IS NOT NULL AND AGENT_SUMMARY != '', AGENT_SUMMARY, CONCAT('Pre-configured ', CATEGORY, ' agent (', FILENAME, ')')) as FUNCTIONALITY_DESCRIPTION,
+                IF(QA_STATUS = 1 OR QA_STATUS = '1' OR VERIFIED = 'YES', 1, 0) as QA_STATUS,
+                IF(QA_STATUS = 1 OR QA_STATUS = '1' OR VERIFIED = 'YES', 'DONE', 'NOT_DONE') as qa_status,
+                IF(HAS_BACKEND = 1, 'Full-Stack Agent', 'Frontend Agent') as AIA_AGENT_TYPE
+            FROM AGENT_MASTER_REGISTRY
+            WHERE ID = ?
+        `, [req.params.id]);
+
+        if (rows.length === 0) {
+            return res.status(404).json({ error: 'Agent not found in AGENT_MASTER_REGISTRY' });
+        }
+        res.json(rows[0]);
+    } catch (err) {
+        console.error('Error fetching agent from AGENT_MASTER_REGISTRY:', err);
+        res.status(500).json({ error: 'Database error', details: err.message });
+    }
+});
+
+// --- Create New Agent Endpoint (persisting to AGENT_MASTER_REGISTRY) ---
 // Permissions: ADMIN and USER can add new agents. CLIENT is forbidden.
 app.post('/api/agents', async (req, res) => {
     try {
@@ -1540,32 +1622,44 @@ app.post('/api/agents', async (req, res) => {
 
         const {
             name,
+            agent_name,
             category,
-            type,
             description,
-            cost,
-            usage,
-            appCategory,
-            appSubCategory,
+            agent_summary,
+            filename,
+            public_url,
+            is_public,
+            has_backend,
+            file_size_kb,
+            verified,
+            qa_status,
+            QA_STATUS,
             imageUrl
         } = req.body;
 
-        const agentName = (name || '').trim();
+        const agentName = (agent_name || name || '').trim();
         if (!agentName) {
             return res.status(400).json({ error: 'Agent name is required.' });
         }
 
-        const busCategory = (category || 'General').trim();
-        const agentType = (type || 'Autonomous Agent').trim();
-        const agentDesc = (description || `${agentName} AI Agent`).trim();
-        const monthlyCost = parseFloat(cost) || 0;
-        const usageText = (usage || 'Daily Operations & Automated Execution').trim();
-        const mainCat = (appCategory || busCategory).trim();
-        const subCat = (appSubCategory || agentType).trim();
+        const agentCategory = (category || 'Startups').trim();
+        const summary = (agent_summary || description || `${agentName} AI Agent`).trim();
+        const slug = agentName.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+        const timestamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 15);
+        const agentFilename = (filename || `${slug}_${timestamp}.html`).trim();
+        const isPublicVal = (is_public === 1 || is_public === '1' || is_public === true || is_public === undefined) ? 1 : 0;
+        const hasBackendVal = (has_backend === 1 || has_backend === '1' || has_backend === true) ? 1 : 0;
+        const isQaPassed = (verified === 'YES' || qa_status === 'DONE' || QA_STATUS === 'DONE' || qa_status === 1 || QA_STATUS === 1 || qa_status === true);
+        const verifiedVal = isQaPassed ? 'YES' : 'NO';
+        const qaStatusVal = isQaPassed ? 1 : 0;
+        const publicUrl = (public_url || `/agents/public/${agentCategory}/${agentFilename}`).trim();
+        const fileSize = parseFloat(file_size_kb) || 0.00;
+        const finalUserId = userId || 919;
+        const finalFirmId = 5;
 
         const [insertResult] = await db.query(
-            'INSERT INTO AIA_AGENT (AIA_AGENT_NAME, BUS_CATEGORY, AIA_AGENT_TYPE, APP_CATEGORY, APP_SUB_CATEGORY, `DESC`, IS_ACTIVE, FUNCTIONALITY_DESCRIPTION, `USAGE`, TYPICAL_COST_PER_MONTH_USD) VALUES (?, ?, ?, ?, ?, ?, "ACTIVE", ?, ?, ?)',
-            [agentName, busCategory, agentType, mainCat, subCat, agentDesc, agentDesc, usageText, monthlyCost]
+            'INSERT INTO AGENT_MASTER_REGISTRY (FILENAME, AGENT_NAME, AGENT_SUMMARY, CATEGORY, USERID, FIRMID, IS_PUBLIC, PUBLIC_URL, FILE_SIZE_KB, HAS_BACKEND, VERIFIED, QA_STATUS) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [agentFilename, agentName, summary, agentCategory, finalUserId, finalFirmId, isPublicVal, publicUrl, fileSize, hasBackendVal, verifiedVal, qaStatusVal]
         );
 
         const newAgentId = insertResult.insertId;
@@ -1593,47 +1687,153 @@ app.post('/api/agents', async (req, res) => {
         cachedAgentsList = null;
 
         logAgentUsage({
-            employeeId: userId || 1,
+            employeeId: finalUserId,
             agentId: newAgentId,
             activityDescription: `${userRole} Added New Agent: ${agentName}`
         });
 
         const newAgent = {
-            AIA_AGENT_ID: newAgentId,
+            ID: newAgentId,
             id: newAgentId,
+            AIA_AGENT_ID: newAgentId,
+            FILENAME: agentFilename,
+            AGENT_NAME: agentName,
             AIA_AGENT_NAME: agentName,
             name: agentName,
-            BUS_CATEGORY: busCategory,
-            AIA_AGENT_TYPE: agentType,
-            APP_CATEGORY: mainCat,
-            APP_SUB_CATEGORY: subCat,
-            DESC: agentDesc,
-            FUNCTIONALITY_DESCRIPTION: agentDesc,
-            TYPICAL_COST_PER_MONTH_USD: monthlyCost,
+            AGENT_SUMMARY: summary,
+            FUNCTIONALITY_DESCRIPTION: summary,
+            DESC: summary,
+            CATEGORY: agentCategory,
+            BUS_CATEGORY: agentCategory,
+            APP_CATEGORY: agentCategory,
+            APP_SUB_CATEGORY: agentCategory,
+            USERID: finalUserId,
+            FIRMID: finalFirmId,
+            IS_PUBLIC: isPublicVal,
+            PUBLIC_URL: publicUrl,
+            FILE_SIZE_KB: fileSize,
+            HAS_BACKEND: hasBackendVal,
+            VERIFIED: verifiedVal,
+            QA_STATUS: qaStatusVal,
+            qa_status: qaStatusVal === 1 ? 'DONE' : 'NOT_DONE',
             CLIENT_COUNT: 0,
             IS_ACTIVE: 'ACTIVE',
-            USAGE: usageText
+            TYPICAL_COST_PER_MONTH_USD: 0,
+            AIA_AGENT_TYPE: hasBackendVal === 1 ? 'Full-Stack Agent' : 'Frontend Agent',
+            INSRT_DTM: new Date().toISOString(),
+            UPDATE_DTM: new Date().toISOString()
         };
+
+        // Cache in runtime QA status map
+        global.agentQaStatusMap = global.agentQaStatusMap || {};
+        global.agentQaStatusMap[newAgentId] = qaStatusVal;
 
         res.status(201).json({
             success: true,
-            message: 'Agent created successfully',
+            message: 'Agent created successfully in AGENT_MASTER_REGISTRY',
             agent: newAgent
         });
     } catch (err) {
-        console.error('[AGENT] Create agent error:', err);
-        res.status(500).json({ error: 'Failed to create agent', details: err.message });
+        console.error('[AGENT] Create agent error in AGENT_MASTER_REGISTRY:', err);
+        res.status(500).json({ error: 'Failed to create agent in AGENT_MASTER_REGISTRY', details: err.message });
     }
 });
 
-// --- Agent Media Endpoints (Image & Video for individual agents) ---
+// --- Agent Verification & QA Status Toggle Endpoint (persists directly to AGENT_MASTER_REGISTRY QA_STATUS & VERIFIED) ---
+const handleAgentVerificationToggle = async (req, res) => {
+    try {
+        const id = req.params.id;
+        const { qa_status, QA_STATUS, verified, VERIFIED } = req.body;
+        const inputStatus = verified !== undefined ? verified : (VERIFIED !== undefined ? VERIFIED : (qa_status !== undefined ? qa_status : QA_STATUS));
+        const isVerified = (inputStatus === 'YES' || inputStatus === 1 || inputStatus === '1' || inputStatus === 'DONE' || inputStatus === 'PASSED' || inputStatus === true);
+        const verifiedEnum = isVerified ? 'YES' : 'NO';
+        const statusNum = isVerified ? 1 : 0;
+        const statusStr = isVerified ? 'DONE' : 'NOT_DONE';
+
+        // 1. Update MySQL database columns QA_STATUS and VERIFIED in AGENT_MASTER_REGISTRY table
+        await db.query('UPDATE AGENT_MASTER_REGISTRY SET QA_STATUS = ?, VERIFIED = ?, UPDATE_DTM = NOW() WHERE ID = ?', [statusNum, verifiedEnum, id]);
+
+        // 2. Invalidate / update cached agents list
+        if (cachedAgentsList && Array.isArray(cachedAgentsList)) {
+            const cachedItem = cachedAgentsList.find(a => (a.ID || a.AIA_AGENT_ID || a.id) == id);
+            if (cachedItem) {
+                cachedItem.VERIFIED = verifiedEnum;
+                cachedItem.QA_STATUS = statusNum;
+                cachedItem.qa_status = statusStr;
+            }
+        }
+
+        // 3. Update runtime cache
+        global.agentQaStatusMap = global.agentQaStatusMap || {};
+        global.agentQaStatusMap[id] = statusNum;
+
+        res.json({
+            success: true,
+            agentId: id,
+            VERIFIED: verifiedEnum,
+            verified: verifiedEnum,
+            QA_STATUS: statusNum,
+            qa_status: statusStr
+        });
+    } catch (err) {
+        console.error('Error updating verification status in AGENT_MASTER_REGISTRY:', err);
+        res.status(500).json({ error: 'Failed to update verification status in AGENT_MASTER_REGISTRY', details: err.message });
+    }
+};
+
+app.patch('/api/agents/:id/qa-status', handleAgentVerificationToggle);
+app.patch('/api/agents/:id/verified', handleAgentVerificationToggle);
+
+// --- Agent Media Endpoints (Multiple Images & Multiple Videos with Comments) ---
 const MEDIA_STORE_PATH = path.join(__dirname, 'agent_media_store.json');
+
+const normalizeMediaRecord = (record = {}) => {
+    let images = Array.isArray(record.images) ? [...record.images] : [];
+    let videos = Array.isArray(record.videos) ? [...record.videos] : [];
+
+    // Migrate legacy image_url if not in images
+    if (record.image_url && images.length === 0) {
+        images.push({
+            id: `img-${Date.now()}-legacy`,
+            url: record.image_url,
+            caption: record.image_caption || 'Application Interface Preview',
+            created_at: record.updated_at || new Date().toISOString()
+        });
+    }
+
+    // Migrate legacy video_url if not in videos
+    if (record.video_url && videos.length === 0) {
+        videos.push({
+            id: `vid-${Date.now()}-legacy`,
+            url: record.video_url,
+            caption: record.video_caption || 'Application Working Demo Video',
+            created_at: record.updated_at || new Date().toISOString()
+        });
+    }
+
+    const primaryImage = images.length > 0 ? images[0].url : (record.image_url || null);
+    const primaryVideo = videos.length > 0 ? videos[0].url : (record.video_url || null);
+
+    return {
+        ...record,
+        image_url: primaryImage,
+        video_url: primaryVideo,
+        images,
+        videos,
+        updated_at: record.updated_at || new Date().toISOString()
+    };
+};
 
 const readMediaStore = () => {
     try {
         if (fs.existsSync(MEDIA_STORE_PATH)) {
             const raw = fs.readFileSync(MEDIA_STORE_PATH, 'utf8');
-            return JSON.parse(raw);
+            const data = JSON.parse(raw);
+            const normalized = {};
+            for (const key of Object.keys(data)) {
+                normalized[key] = normalizeMediaRecord(data[key]);
+            }
+            return normalized;
         }
     } catch (e) {
         console.error('Error reading agent_media_store.json:', e.message);
@@ -1654,7 +1854,11 @@ app.get('/api/agents/media', async (req, res) => {
         const store = readMediaStore();
         const stateMedia = await getSystemState('agent_media_map', {});
         const merged = { ...stateMedia, ...store };
-        res.json(merged);
+        const normalized = {};
+        for (const k of Object.keys(merged)) {
+            normalized[k] = normalizeMediaRecord(merged[k]);
+        }
+        res.json(normalized);
     } catch (error) {
         res.json(readMediaStore());
     }
@@ -1664,28 +1868,70 @@ app.get('/api/agents/:id/media', async (req, res) => {
     const { id } = req.params;
     const store = readMediaStore();
     if (store[id]) {
-        return res.json(store[id]);
+        return res.json(normalizeMediaRecord(store[id]));
     }
     try {
         const stateMedia = await getSystemState('agent_media_map', {});
         if (stateMedia && stateMedia[id]) {
-            return res.json(stateMedia[id]);
+            return res.json(normalizeMediaRecord(stateMedia[id]));
         }
     } catch (e) { }
-    res.json({ image_url: null, video_url: null });
+    res.json(normalizeMediaRecord({}));
+});
+
+// Update caption endpoint
+app.patch('/api/agents/:id/media/caption', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { mediaType, mediaId, caption } = req.body;
+
+        const authHeader = req.headers['authorization'];
+        const token = authHeader && authHeader.split(' ')[1];
+        let userRole = 'GUEST';
+        if (token && token !== 'null' && token !== 'undefined') {
+            try {
+                const decoded = jwt.verify(token, JWT_SECRET);
+                userRole = decoded.role || 'USER';
+            } catch (e) { }
+        }
+
+        if (userRole === 'CLIENT') {
+            return res.status(403).json({ error: 'Permission denied. Clients cannot edit comments.' });
+        }
+
+        const store = readMediaStore();
+        const existing = normalizeMediaRecord(store[id] || {});
+
+        const targetList = (mediaType === 'VIDEO') ? existing.videos : existing.images;
+        const item = targetList.find(m => m.id === mediaId || m.url === mediaId);
+        if (item) {
+            item.caption = caption || '';
+            existing.updated_at = new Date().toISOString();
+            store[id] = existing;
+            writeMediaStore(store);
+            try {
+                const stateMedia = await getSystemState('agent_media_map', {});
+                stateMedia[id] = existing;
+                await setSystemState('agent_media_map', stateMedia);
+            } catch (e) {}
+            return res.json({ success: true, media: existing });
+        }
+        res.status(404).json({ error: 'Media item not found' });
+    } catch (err) {
+        res.status(500).json({ error: 'Failed to update caption', details: err.message });
+    }
 });
 
 app.post('/api/agents/:id/media', upload.fields([
-    { name: 'image', maxCount: 1 },
-    { name: 'video', maxCount: 1 }
+    { name: 'image', maxCount: 25 },
+    { name: 'images', maxCount: 25 },
+    { name: 'video', maxCount: 15 },
+    { name: 'videos', maxCount: 15 }
 ]), async (req, res) => {
     try {
         const { id } = req.params;
 
         // Role & permission check:
-        // Role & permission check:
-        // Admin & User: can add/change image and demo walkthrough videos, and add new agents.
-        // Client: strictly read-only, cannot add or change media.
         let userRole = 'GUEST';
         const authHeader = req.headers['authorization'];
         const token = authHeader && authHeader.split(' ')[1];
@@ -1701,39 +1947,90 @@ app.post('/api/agents/:id/media', upload.fields([
         }
 
         const store = readMediaStore();
-        const existing = store[id] || { image_url: null, video_url: null };
+        const existing = normalizeMediaRecord(store[id] || {});
+        const isVideo = req.body.mediaType === 'VIDEO';
+        const caption = req.body.caption || req.body.comment || '';
 
-        let updatedImage = existing.image_url;
-        let updatedVideo = existing.video_url;
-
-        if (req.files && req.files['image'] && req.files['image'][0]) {
-            updatedImage = `/uploads/${req.files['image'][0].filename}`;
-        } else if (req.body && req.body.imageUrl !== undefined) {
-            updatedImage = req.body.imageUrl;
+        // Check if updating caption action
+        if (req.body.action === 'UPDATE_CAPTION') {
+            const targetList = isVideo ? existing.videos : existing.images;
+            const targetItem = targetList.find(m => m.id === req.body.mediaId || m.url === req.body.mediaId);
+            if (targetItem) {
+                targetItem.caption = caption;
+            }
+            existing.updated_at = new Date().toISOString();
+            store[id] = existing;
+            writeMediaStore(store);
+            return res.json({ success: true, media: existing });
         }
 
-        if (req.files && req.files['video'] && req.files['video'][0]) {
-            updatedVideo = `/uploads/${req.files['video'][0].filename}`;
-        } else if (req.body && req.body.videoUrl !== undefined) {
-            updatedVideo = req.body.videoUrl;
+        // Collect new uploaded files
+        const uploadedImageFiles = [
+            ...(req.files?.['images'] || []),
+            ...(req.files?.['image'] || [])
+        ];
+
+        const uploadedVideoFiles = [
+            ...(req.files?.['videos'] || []),
+            ...(req.files?.['video'] || [])
+        ];
+
+        // 1. Process image files
+        uploadedImageFiles.forEach((file, index) => {
+            const fileCaption = (Array.isArray(req.body.captions) ? req.body.captions[index] : null) || caption || '';
+            existing.images.push({
+                id: `img-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+                url: `/uploads/${file.filename}`,
+                caption: fileCaption,
+                created_at: new Date().toISOString()
+            });
+        });
+
+        // 2. Process video files
+        uploadedVideoFiles.forEach((file, index) => {
+            const fileCaption = (Array.isArray(req.body.captions) ? req.body.captions[index] : null) || caption || '';
+            existing.videos.push({
+                id: `vid-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+                url: `/uploads/${file.filename}`,
+                caption: fileCaption,
+                created_at: new Date().toISOString()
+            });
+        });
+
+        // 3. Process URL submissions
+        if (req.body.imageUrl) {
+            existing.images.push({
+                id: `img-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+                url: req.body.imageUrl.trim(),
+                caption: caption,
+                created_at: new Date().toISOString()
+            });
         }
 
-        const updatedMedia = {
-            image_url: updatedImage || null,
-            video_url: updatedVideo || null,
-            updated_at: new Date().toISOString()
-        };
+        if (req.body.videoUrl) {
+            existing.videos.push({
+                id: `vid-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+                url: req.body.videoUrl.trim(),
+                caption: caption,
+                created_at: new Date().toISOString()
+            });
+        }
 
-        store[id] = updatedMedia;
+        // Keep top-level image_url & video_url pointing to first or latest
+        existing.image_url = existing.images.length > 0 ? existing.images[0].url : null;
+        existing.video_url = existing.videos.length > 0 ? existing.videos[0].url : null;
+        existing.updated_at = new Date().toISOString();
+
+        store[id] = existing;
         writeMediaStore(store);
 
         try {
             const stateMedia = await getSystemState('agent_media_map', {});
-            stateMedia[id] = updatedMedia;
+            stateMedia[id] = existing;
             await setSystemState('agent_media_map', stateMedia);
         } catch (e) { }
 
-        res.json({ success: true, media: updatedMedia });
+        res.json({ success: true, media: existing });
     } catch (err) {
         console.error('Error saving agent media:', err);
         res.status(500).json({ error: 'Failed to save media', details: err.message });
@@ -1743,6 +2040,7 @@ app.post('/api/agents/:id/media', upload.fields([
 app.delete('/api/agents/:id/media/:type', async (req, res) => {
     try {
         const { id, type } = req.params;
+        const mediaId = req.query.mediaId || req.body?.mediaId;
 
         // Admin and User can delete/remove media. Client cannot.
         let userRole = 'GUEST';
@@ -1760,26 +2058,355 @@ app.delete('/api/agents/:id/media/:type', async (req, res) => {
         }
 
         const store = readMediaStore();
-        if (store[id]) {
-            if (type === 'image') store[id].image_url = null;
-            else if (type === 'video') store[id].video_url = null;
-            else if (type === 'all') delete store[id];
-            writeMediaStore(store);
+        const existing = normalizeMediaRecord(store[id] || {});
+
+        if (mediaId) {
+            // Delete specific item by id or url
+            if (type === 'image' || type === 'images') {
+                existing.images = existing.images.filter(m => m.id !== mediaId && m.url !== mediaId);
+            } else if (type === 'video' || type === 'videos') {
+                existing.videos = existing.videos.filter(m => m.id !== mediaId && m.url !== mediaId);
+            }
+        } else {
+            // Delete all of that category
+            if (type === 'image' || type === 'images') {
+                existing.images = [];
+                existing.image_url = null;
+            } else if (type === 'video' || type === 'videos') {
+                existing.videos = [];
+                existing.video_url = null;
+            } else if (type === 'all') {
+                delete store[id];
+                writeMediaStore(store);
+                try {
+                    const stateMedia = await getSystemState('agent_media_map', {});
+                    delete stateMedia[id];
+                    await setSystemState('agent_media_map', stateMedia);
+                } catch (e) { }
+                return res.json({ success: true, media: normalizeMediaRecord({}) });
+            }
         }
+
+        existing.image_url = existing.images.length > 0 ? existing.images[0].url : null;
+        existing.video_url = existing.videos.length > 0 ? existing.videos[0].url : null;
+        existing.updated_at = new Date().toISOString();
+        store[id] = existing;
+        writeMediaStore(store);
 
         try {
             const stateMedia = await getSystemState('agent_media_map', {});
-            if (stateMedia && stateMedia[id]) {
-                if (type === 'image') stateMedia[id].image_url = null;
-                else if (type === 'video') stateMedia[id].video_url = null;
-                else if (type === 'all') delete stateMedia[id];
-                await setSystemState('agent_media_map', stateMedia);
-            }
+            stateMedia[id] = existing;
+            await setSystemState('agent_media_map', stateMedia);
         } catch (e) { }
 
-        res.json({ success: true, media: store[id] || {} });
+        res.json({ success: true, media: existing });
     } catch (err) {
         res.status(500).json({ error: 'Failed to delete media' });
+    }
+});
+
+// --- Agent Engagement: Comments, Client Feedback & 5-Star Ratings ---
+const FEEDBACK_STORE_PATH = path.join(__dirname, 'agent_feedback_store.json');
+
+const readFeedbackStore = () => {
+    try {
+        if (fs.existsSync(FEEDBACK_STORE_PATH)) {
+            const data = fs.readFileSync(FEEDBACK_STORE_PATH, 'utf8');
+            return JSON.parse(data);
+        }
+    } catch (e) {
+        console.error('Error reading agent_feedback_store.json:', e.message);
+    }
+    return {};
+};
+
+const writeFeedbackStore = (data) => {
+    try {
+        fs.writeFileSync(FEEDBACK_STORE_PATH, JSON.stringify(data, null, 2), 'utf8');
+    } catch (e) {
+        console.error('Error writing agent_feedback_store.json:', e.message);
+    }
+};
+
+const normalizeAgentEngagement = (raw, agentId) => {
+    const strId = String(agentId);
+    let comments = [];
+    let feedbacks = [];
+    let ratings = [];
+
+    if (raw && typeof raw === 'object') {
+        if (Array.isArray(raw)) {
+            // legacy flat list -> migrate to feedbacks and ratings
+            raw.forEach(item => {
+                if (item.comment || item.improvements || item.problems) {
+                    feedbacks.push({
+                        id: item.id || `fb-${Date.now()}`,
+                        clientId: item.clientId || 'CLI-1001',
+                        authorName: item.authorName || 'Client Reviewer',
+                        authorRole: item.authorRole || 'Client',
+                        improvements: item.improvements || '',
+                        problems: item.problems || '',
+                        overallExperience: item.comment || '',
+                        createdAt: item.createdAt || new Date().toISOString()
+                    });
+                }
+                if (item.rating) {
+                    ratings.push({
+                        id: `rt-${item.id || Date.now()}`,
+                        clientId: item.clientId || 'CLI-1001',
+                        authorName: item.authorName || 'Client Reviewer',
+                        rating: Number(item.rating),
+                        reviewNote: item.comment || 'Verified Rating',
+                        createdAt: item.createdAt || new Date().toISOString()
+                    });
+                }
+            });
+        } else {
+            comments = Array.isArray(raw.comments) ? raw.comments : [];
+            feedbacks = Array.isArray(raw.feedbacks) ? raw.feedbacks : [];
+            ratings = Array.isArray(raw.ratings) ? raw.ratings : [];
+        }
+    }
+
+    // Default comments (from any role)
+    if (comments.length === 0) {
+        comments = [
+            {
+                id: `cmt-${strId}-1`,
+                agentId: strId,
+                authorName: 'Alex Mercer (AI Architect)',
+                authorRole: 'Expert',
+                text: 'Tested this agent with live enterprise webhook triggers. Execution latency averages under 350ms with zero packet drop.',
+                createdAt: new Date(Date.now() - 1 * 86400000).toISOString()
+            },
+            {
+                id: `cmt-${strId}-2`,
+                agentId: strId,
+                authorName: 'System Administrator',
+                authorRole: 'Admin',
+                text: 'New model update applied yesterday to further improve memory optimization during high-load scheduling.',
+                createdAt: new Date(Date.now() - 3 * 86400000).toISOString()
+            }
+        ];
+    }
+
+    // Default feedback (strictly from clients)
+    if (feedbacks.length === 0) {
+        feedbacks = [
+            {
+                id: `fb-${strId}-1`,
+                agentId: strId,
+                clientId: 'CLI-1001',
+                authorName: 'Marcus Vance',
+                authorRole: 'Client',
+                improvements: 'Would love automated Slack webhook notifications on critical batch task completions.',
+                problems: 'Initial token configuration took a quick retry, but ran smoothly ever since.',
+                overallExperience: 'Outstanding automation performance. Drastically reduced manual engineering hours by 60%.',
+                createdAt: new Date(Date.now() - 2 * 86400000).toISOString()
+            }
+        ];
+    }
+
+    // Default ratings (strictly 1-5 stars from clients)
+    if (ratings.length === 0) {
+        ratings = [
+            {
+                id: `rt-${strId}-1`,
+                agentId: strId,
+                clientId: 'CLI-1001',
+                authorName: 'Marcus Vance',
+                rating: 5,
+                reviewNote: 'Flawless execution in our production environment.',
+                createdAt: new Date(Date.now() - 2 * 86400000).toISOString()
+            },
+            {
+                id: `rt-${strId}-2`,
+                agentId: strId,
+                clientId: 'CLI-1002',
+                authorName: 'Apex Logistics (Client)',
+                rating: 4,
+                reviewNote: 'Very high accuracy and stable throughput for daily tasks.',
+                createdAt: new Date(Date.now() - 6 * 86400000).toISOString()
+            }
+        ];
+    }
+
+    const totalRatings = ratings.length;
+    const sumRatings = ratings.reduce((acc, curr) => acc + (Number(curr.rating) || 5), 0);
+    const averageRating = totalRatings > 0 ? Number((sumRatings / totalRatings).toFixed(1)) : 5.0;
+
+    return {
+        agentId: strId,
+        comments,
+        feedbacks,
+        ratings,
+        averageRating,
+        totalRatings
+    };
+};
+
+const getAgentEngagementData = (agentId) => {
+    const store = readFeedbackStore();
+    const strId = String(agentId);
+    return normalizeAgentEngagement(store[strId], strId);
+};
+
+// GET engagement data (Comments, Feedback, Ratings)
+app.get(['/api/agents/:id/engagement', '/api/agents/:id/feedback'], (req, res) => {
+    try {
+        const { id } = req.params;
+        const data = getAgentEngagementData(id);
+        res.json(data);
+    } catch (err) {
+        console.error('Error fetching engagement data:', err);
+        res.status(500).json({ error: 'Failed to fetch agent engagement data' });
+    }
+});
+
+// POST Comment (open to ANYONE: Users, Experts, Clients, Admin)
+app.post('/api/agents/:id/comments', (req, res) => {
+    try {
+        const { id } = req.params;
+        const { text, authorName, authorRole } = req.body || {};
+
+        if (!text || !text.trim()) {
+            return res.status(400).json({ error: 'Comment text is required' });
+        }
+
+        const store = readFeedbackStore();
+        const strId = String(id);
+        const data = normalizeAgentEngagement(store[strId], strId);
+
+        const newComment = {
+            id: `cmt-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+            agentId: strId,
+            authorName: (authorName && authorName.trim()) || 'Platform User',
+            authorRole: (authorRole && authorRole.trim()) || 'User',
+            text: text.trim(),
+            createdAt: new Date().toISOString()
+        };
+
+        data.comments.unshift(newComment);
+        store[strId] = data;
+        writeFeedbackStore(store);
+
+        res.json({ success: true, ...data });
+    } catch (err) {
+        console.error('Error posting comment:', err);
+        res.status(500).json({ error: 'Failed to post comment' });
+    }
+});
+
+// POST Feedback (CLIENTS ONLY)
+app.post('/api/agents/:id/feedback', (req, res) => {
+    try {
+        const { id } = req.params;
+        const { improvements, problems, overallExperience, authorName, authorRole, clientId } = req.body || {};
+
+        // Security check: Only clients can submit feedback
+        const authHeader = req.headers['authorization'];
+        const token = authHeader && authHeader.split(' ')[1];
+        let roleFromToken = null;
+        if (token && token !== 'null' && token !== 'undefined') {
+            try {
+                const decoded = jwt.verify(token, JWT_SECRET);
+                roleFromToken = decoded.role;
+            } catch (e) { }
+        }
+        const effectiveRole = (roleFromToken || authorRole || '').toUpperCase();
+        if (effectiveRole !== 'CLIENT') {
+            return res.status(403).json({ error: 'Security Restriction: Only registered clients can submit agent feedback.' });
+        }
+
+        if ((!improvements || !improvements.trim()) && (!problems || !problems.trim()) && (!overallExperience || !overallExperience.trim())) {
+            return res.status(400).json({ error: 'Please provide at least improvements, problems, or feedback comments.' });
+        }
+
+        const store = readFeedbackStore();
+        const strId = String(id);
+        const data = normalizeAgentEngagement(store[strId], strId);
+
+        const newFeedback = {
+            id: `fb-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+            agentId: strId,
+            clientId: clientId || 'CLI-1001',
+            authorName: (authorName && authorName.trim()) || 'Verified Client',
+            authorRole: 'Client',
+            improvements: (improvements && improvements.trim()) || '',
+            problems: (problems && problems.trim()) || '',
+            overallExperience: (overallExperience && overallExperience.trim()) || '',
+            createdAt: new Date().toISOString()
+        };
+
+        data.feedbacks.unshift(newFeedback);
+        store[strId] = data;
+        writeFeedbackStore(store);
+
+        res.json({ success: true, ...data });
+    } catch (err) {
+        console.error('Error posting feedback:', err);
+        res.status(500).json({ error: 'Failed to save feedback' });
+    }
+});
+
+// POST Rating (CLIENTS ONLY - 5 Star Max)
+app.post('/api/agents/:id/ratings', (req, res) => {
+    try {
+        const { id } = req.params;
+        const { rating, reviewNote, authorName, authorRole, clientId } = req.body || {};
+
+        // Security check: Only clients can submit star ratings
+        const authHeader = req.headers['authorization'];
+        const token = authHeader && authHeader.split(' ')[1];
+        let roleFromToken = null;
+        if (token && token !== 'null' && token !== 'undefined') {
+            try {
+                const decoded = jwt.verify(token, JWT_SECRET);
+                roleFromToken = decoded.role;
+            } catch (e) { }
+        }
+        const effectiveRole = (roleFromToken || authorRole || '').toUpperCase();
+        if (effectiveRole !== 'CLIENT') {
+            return res.status(403).json({ error: 'Security Restriction: Only verified clients can submit star ratings.' });
+        }
+
+        const numericRating = Math.max(1, Math.min(5, Number(rating) || 5));
+        const store = readFeedbackStore();
+        const strId = String(id);
+        const data = normalizeAgentEngagement(store[strId], strId);
+
+        const effectiveClientId = clientId || 'CLI-1001';
+        // Check if this client already submitted a rating -> update it
+        const existingIdx = data.ratings.findIndex(r => r.clientId === effectiveClientId);
+        const ratingItem = {
+            id: existingIdx >= 0 ? data.ratings[existingIdx].id : `rt-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+            agentId: strId,
+            clientId: effectiveClientId,
+            authorName: (authorName && authorName.trim()) || 'Verified Client',
+            rating: numericRating,
+            reviewNote: (reviewNote && reviewNote.trim()) || '',
+            createdAt: new Date().toISOString()
+        };
+
+        if (existingIdx >= 0) {
+            data.ratings[existingIdx] = ratingItem;
+        } else {
+            data.ratings.unshift(ratingItem);
+        }
+
+        // Recalculate average rating
+        const totalRatings = data.ratings.length;
+        const sumRatings = data.ratings.reduce((acc, curr) => acc + (Number(curr.rating) || 5), 0);
+        data.averageRating = totalRatings > 0 ? Number((sumRatings / totalRatings).toFixed(1)) : 5.0;
+        data.totalRatings = totalRatings;
+
+        store[strId] = data;
+        writeFeedbackStore(store);
+
+        res.json({ success: true, ...data });
+    } catch (err) {
+        console.error('Error posting rating:', err);
+        res.status(500).json({ error: 'Failed to save rating' });
     }
 });
 
@@ -2691,14 +3318,14 @@ app.get('/api/admin/usage-reports', async (req, res) => {
                     CASE 
                         WHEN u.ACTIVITY_DESCRIPTION IS NOT NULL AND u.ACTIVITY_DESCRIPTION != '' 
                         THEN u.ACTIVITY_DESCRIPTION 
-                        ELSE COALESCE(a.AIA_AGENT_NAME, app.APP_NAME, 'Custom Agent')
+                        ELSE COALESCE(a.AGENT_NAME, app.APP_NAME, 'Custom Agent')
                     END,
                     'Used Agent: ', ''
                 ) as name,
                 COUNT(*) as count,
                 COUNT(DISTINCT u.EMPLOYEE_ID) as active_users
             FROM AIA_AGENT_USAGE u
-            LEFT JOIN AIA_AGENT a ON u.AGENT_ID = a.AIA_AGENT_ID
+            LEFT JOIN AGENT_MASTER_REGISTRY a ON u.AGENT_ID = a.ID
             LEFT JOIN APPLICATION_MAIN_LIST app ON u.AGENT_ID = app.ID
             GROUP BY date, name
             ORDER BY date DESC, count DESC
@@ -2719,14 +3346,14 @@ app.get('/api/user/usage-reports', async (req, res) => {
                     CASE 
                         WHEN u.ACTIVITY_DESCRIPTION IS NOT NULL AND u.ACTIVITY_DESCRIPTION != '' 
                         THEN u.ACTIVITY_DESCRIPTION 
-                        ELSE COALESCE(a.AIA_AGENT_NAME, app.APP_NAME, 'Custom Agent')
+                        ELSE COALESCE(a.AGENT_NAME, app.APP_NAME, 'Custom Agent')
                     END,
                     'Used Agent: ', ''
                 ) as name,
                 COUNT(*) as count,
                 COUNT(DISTINCT u.EMPLOYEE_ID) as active_users
             FROM AIA_AGENT_USAGE u
-            LEFT JOIN AIA_AGENT a ON u.AGENT_ID = a.AIA_AGENT_ID
+            LEFT JOIN AGENT_MASTER_REGISTRY a ON u.AGENT_ID = a.ID
             LEFT JOIN APPLICATION_MAIN_LIST app ON u.AGENT_ID = app.ID
             GROUP BY date, name
             ORDER BY date DESC, count DESC

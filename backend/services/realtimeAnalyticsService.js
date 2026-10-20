@@ -236,10 +236,10 @@ const getPlatformStats = async () => {
         const { platformActive } = getActiveUsersCounts();
 
         // 1. Total agents in marketplace
-        let totalAgents = 124;
+        let totalAgents = 435;
         try {
-            const [agentRows] = await db.query('SELECT COUNT(*) as count FROM AIA_AGENT WHERE IS_ACTIVE = "ACTIVE"');
-            if (agentRows && agentRows[0]) {
+            const [agentRows] = await db.query('SELECT COUNT(*) as count FROM AGENT_MASTER_REGISTRY');
+            if (agentRows && agentRows[0] && agentRows[0].count > 0) {
                 totalAgents = agentRows[0].count;
             }
         } catch (e) {
@@ -299,7 +299,7 @@ const getPlatformStats = async () => {
         return {
             activeUsersNow: 1,
             totalUsersTillNow: 151,
-            totalAgentsInMarketplace: 124,
+            totalAgentsInMarketplace: 435,
             registeredUsersCount: 37,
             totalPlatformInteractions: 55761,
             serverTimestamp: new Date().toISOString()
@@ -321,12 +321,20 @@ const getAgentReputation = async (agentId, targetType = 'AGENT') => {
         let busCategory = 'General';
         let isApp = targetType === 'APP';
 
+        let explicitAddedDate = null;
+
         if (!isApp) {
             try {
-                const [agentRows] = await db.query('SELECT AIA_AGENT_NAME, BUS_CATEGORY, APP_CATEGORY FROM AIA_AGENT WHERE AIA_AGENT_ID = ?', [aid]);
+                const [agentRows] = await db.query('SELECT AGENT_NAME as AIA_AGENT_NAME, CATEGORY as BUS_CATEGORY, CATEGORY as APP_CATEGORY, INSRT_DTM FROM AGENT_MASTER_REGISTRY WHERE ID = ?', [aid]);
                 if (agentRows && agentRows[0]) {
                     agentName = agentRows[0].AIA_AGENT_NAME;
                     busCategory = agentRows[0].BUS_CATEGORY || agentRows[0].APP_CATEGORY || 'General';
+                    if (agentRows[0].INSRT_DTM) {
+                        const parsed = new Date(agentRows[0].INSRT_DTM);
+                        if (!isNaN(parsed.getTime())) {
+                            explicitAddedDate = parsed;
+                        }
+                    }
                 } else {
                     isApp = true; // Fallback to check APPLICATION_MAIN_LIST
                 }
@@ -347,22 +355,23 @@ const getAgentReputation = async (agentId, targetType = 'AGENT') => {
             }
         }
 
-        // Query if an explicit "Added New Agent" or "Added Application" log exists
-        let explicitAddedDate = null;
-        try {
-            const [addLogRows] = await db.query(`
-                SELECT CREATED_AT 
-                FROM AIA_AGENT_USAGE 
-                WHERE AGENT_ID = ? 
-                  AND (ACTIVITY_DESCRIPTION LIKE '%Added New Agent%' OR ACTIVITY_DESCRIPTION LIKE '%Added Application%' OR ACTIVITY_DESCRIPTION LIKE '%Created Agent%')
-                ORDER BY CREATED_AT ASC 
-                LIMIT 1
-            `, [aid]);
-            if (addLogRows && addLogRows[0] && addLogRows[0].CREATED_AT) {
-                explicitAddedDate = new Date(addLogRows[0].CREATED_AT);
+        // If not already found in AGENT_MASTER_REGISTRY, query AIA_AGENT_USAGE
+        if (!explicitAddedDate) {
+            try {
+                const [addLogRows] = await db.query(`
+                    SELECT CREATED_AT 
+                    FROM AIA_AGENT_USAGE 
+                    WHERE AGENT_ID = ? 
+                      AND (ACTIVITY_DESCRIPTION LIKE '%Added New Agent%' OR ACTIVITY_DESCRIPTION LIKE '%Added Application%' OR ACTIVITY_DESCRIPTION LIKE '%Created Agent%')
+                    ORDER BY CREATED_AT ASC 
+                    LIMIT 1
+                `, [aid]);
+                if (addLogRows && addLogRows[0] && addLogRows[0].CREATED_AT) {
+                    explicitAddedDate = new Date(addLogRows[0].CREATED_AT);
+                }
+            } catch (e) {
+                console.warn('DB query add log error:', e.message);
             }
-        } catch (e) {
-            console.warn('DB query add log error:', e.message);
         }
 
         // Determine true individual creation date

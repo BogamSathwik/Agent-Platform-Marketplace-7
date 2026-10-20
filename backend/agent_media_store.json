@@ -2,6 +2,66 @@
   "1": {
     "image_url": "/uploads/1792127238522-Screenshot 2026-10-15 131305.png",
     "video_url": "/uploads/1792127323462-Screen Recording 2026-10-16 103744.mp4",
-    "updated_at": "2026-10-16T05:08:43.542Z"
+    "images": [
+      {
+        "id": "img-1792127238522",
+        "url": "/uploads/1792127238522-Screenshot 2026-10-15 131305.png",
+        "caption": "Application Interface Preview 1"
+      },
+      {
+        "id": "img-1792227110620-o9s0t9",
+        "url": "/uploads/1792227110136-Screenshot 2026-10-15 181716.png",
+        "caption": "image 2",
+        "created_at": "2026-10-17T08:51:50.620Z"
+      },
+      {
+        "id": "img-1792227554262-sf66l0",
+        "url": "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800",
+        "caption": "Testing persistence across background refresh",
+        "created_at": "2026-10-17T08:59:14.262Z"
+      }
+    ],
+    "videos": [
+      {
+        "id": "vid-1792127323462",
+        "url": "/uploads/1792127323462-Screen Recording 2026-10-16 103744.mp4",
+        "caption": "Application Working Demo Video"
+      }
+    ],
+    "updated_at": "2026-10-17T08:59:14.262Z"
+  },
+  "2": {
+    "image_url": null,
+    "video_url": null,
+    "images": [],
+    "videos": [],
+    "updated_at": "2026-10-17T10:00:02.295Z"
+  },
+  "447": {
+    "image_url": "/uploads/1792410838208-Screenshot 2026-10-19 162138.png",
+    "video_url": "/uploads/1792410806547-Screen Recording 2026-10-16 103744.mp4",
+    "images": [
+      {
+        "id": "img-1792410838218-r4nfql",
+        "url": "/uploads/1792410838208-Screenshot 2026-10-19 162138.png",
+        "caption": "",
+        "created_at": "2026-10-19T11:53:58.218Z"
+      },
+      {
+        "id": "img-1792410864890-w68ch6",
+        "url": "/uploads/1792410864882-Screenshot 2026-10-19 161947.png",
+        "caption": "",
+        "created_at": "2026-10-19T11:54:24.890Z"
+      }
+    ],
+    "videos": [
+      {
+        "id": "vid-1792410806728-fceab2",
+        "url": "/uploads/1792410806547-Screen Recording 2026-10-16 103744.mp4",
+        "caption": "",
+        "created_at": "2026-10-19T11:53:26.728Z"
+      }
+    ],
+    "updated_at": "2026-10-19T11:54:24.891Z"
   }
 }

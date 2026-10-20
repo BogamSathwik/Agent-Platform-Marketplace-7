@@ -1,18 +1,9 @@
 {
-  "watch": [
-    "index.js",
-    "db.js",
-    "db_init.js",
-    "db_pmo.js",
-    "mongo.js",
-    "routes/",
-    "services/",
-    "controllers/"
-  ],
+  "watch": ["index.js", "src/"],
   "ignore": [
+    "uploads/*",
+    "agent_media_store.json",
     "*.json",
-    "uploads/",
-    "node_modules/",
     "*.log"
   ],
   "ext": "js,mjs,cjs"
