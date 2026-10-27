@@ -176,7 +176,7 @@ const ExpertOnboarding = () => {
             {profile.onboarding_status === 'ONBOARDED' && (
                 <div className="glass-card" style={{ marginTop: '40px', padding: '30px', border: '1px solid #10b981', textAlign: 'center' }}>
                     <h2 style={{ color: '#10b981' }}>Onboarding Complete!</h2>
-                    <p>You have successfully been verified and approved in i3techno platform.</p>
+                    <p>You have successfully been verified and approved in MyBlocks platform.</p>
                     <button className="btn-primary" onClick={() => navigate('/expert-dashboard')}>Go to Console</button>
                 </div>
             )}

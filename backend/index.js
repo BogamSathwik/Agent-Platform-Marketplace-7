@@ -213,62 +213,211 @@ const logAgentUsage = async ({ employeeId, agentId, firmId, activityDescription,
 };
 
 
-// --- Auth Endpoints --- (Rest of existing auth code)
+// --- Auth Endpoints ---
 app.post('/api/auth/register', async (req, res) => {
-    const { fullName, email, password, role = 'USER', experienceYears = 0 } = req.body;
+    const { 
+        username,
+        password,
+        userId, 
+        role = 'USER', 
+        fullName, 
+        email, 
+        experienceYears = 0,
+        companyName,
+        industry,
+        region = 'HQ'
+    } = req.body;
+
     try {
-        const hashedPassword = await bcrypt.hash(password, 10);
-        const [result] = await db.query(
-            'INSERT INTO users (full_name, email, password) VALUES (?, ?, ?)',
-            [fullName, email, hashedPassword]
-        );
+        const targetRole = String(role || 'USER').toUpperCase();
+        const finalUsername = String(username || email || '').trim();
+        const finalFullName = finalUsername;
+        const finalEmail = String(email || (finalUsername.includes('@') ? finalUsername : `${finalUsername}@platform.local`)).trim();
 
-        const mongo = await connectMongo();
-
-        // Store role mapping in MongoDB for ALL users since MySQL lacks role column
-        try {
-            await mongo.collection('user_roles').updateOne(
-                { email: email },
-                { $set: { email: email, role: role, updatedAt: new Date() } },
-                { upsert: true }
-            );
-        } catch (mongoErr) {
-            console.warn("Could not save to user_roles collection (permission issue). Storing role inside kf_vendor instead.", mongoErr.message);
-            // Fallback: save role mapping in kf_vendor
-            await mongo.collection('kf_vendor').updateOne(
-                { email: email, RECORD_TYPE: 'USER_ROLE' },
-                { $set: { email: email, RECORD_TYPE: 'USER_ROLE', role: role, updatedAt: new Date() } },
-                { upsert: true }
-            );
+        if (!finalUsername || !password) {
+            return res.status(400).json({ error: 'Username and password are required' });
         }
 
-        // If registering as expert, also create a detailed record in MongoDB kf_vendor
-        if (role === 'EXPERT') {
-            await mongo.collection('kf_vendor').insertOne({
-                RECORD_TYPE: 'EXPERT',
-                email: email,
-                name: fullName,
-                experience_years: parseInt(experienceYears),
-                onboarding_status: parseInt(experienceYears) >= 5 ? 'VERIFICATION_PENDING' : 'ONBOARDING_IN_PROGRESS',
-                implementation_count: 0,
-                avg_time: 'N/A',
-                billing_info: 'N/A',
-                projects_summary: '',
-                certifications: [],
-                portfolio_projects: [],
-                onboarding_progress: {
-                    online_test: { status: 'NOT_STARTED' },
-                    machine_test: { status: 'LOCKED' },
-                    dummy_projects: [] // Array of { name, status, submittedAt, quality_score, time_taken }
-                },
-                createdAt: new Date()
+        // 1. ADMIN REGISTRATION
+        if (targetRole === 'ADMIN') {
+            const [existingAdmins] = await db.query(
+                'SELECT id FROM admins WHERE LOWER(username) = LOWER(?)',
+                [finalUsername]
+            );
+            if (existingAdmins.length > 0) {
+                return res.status(400).json({ error: 'Already registered with these details. Please sign in instead.' });
+            }
+            const hashedPassword = await bcrypt.hash(password, 10);
+            const [adminResult] = await db.query(
+                'INSERT INTO admins (username, password_hash, region) VALUES (?, ?, ?)',
+                [finalUsername, hashedPassword, region || 'HQ']
+            );
+            const token = jwt.sign({ id: adminResult.insertId, username: finalUsername, role: 'ADMIN' }, JWT_SECRET);
+            return res.json({
+                success: true,
+                token,
+                role: 'ADMIN',
+                user: { id: adminResult.insertId, name: finalUsername, username: finalUsername, region: region || 'HQ' }
             });
         }
-        const token = jwt.sign({ id: result.insertId, email: email, role: role }, JWT_SECRET);
-        res.json({ success: true, token, role, user: { name: fullName, email }, userId: result.insertId });
+
+        // 2. CLIENT REGISTRATION
+        if (targetRole === 'CLIENT') {
+            const clientReg = await clientService.registerClient({
+                clientId: userId || undefined,
+                username: finalUsername,
+                companyName: companyName || finalFullName || finalUsername,
+                contactEmail: finalEmail,
+                password,
+                industry: industry || 'Technology & Innovation'
+            });
+            if (!clientReg.success) {
+                return res.status(400).json({ error: 'Already registered with these details. Please sign in instead.' });
+            }
+            const client = clientReg.client;
+            const token = jwt.sign({
+                id: client.id,
+                clientId: client.clientId,
+                companyName: client.companyName,
+                role: 'CLIENT'
+            }, JWT_SECRET);
+            return res.json({
+                success: true,
+                token,
+                role: 'CLIENT',
+                user: {
+                    id: client.id,
+                    name: client.companyName,
+                    clientId: client.clientId,
+                    email: client.contactEmail,
+                    companyName: client.companyName,
+                    industry: client.industry,
+                    isClient: true
+                }
+            });
+        }
+
+        // 3. USER OR EXPERT REGISTRATION
+        const cleanUserId = userId ? String(userId).trim() : null;
+        let insertId = null;
+
+        const [existingUsers] = await db.query(
+            'SELECT id, email, full_name FROM users WHERE LOWER(email) = LOWER(?) OR LOWER(full_name) = LOWER(?)' + (cleanUserId && /^\d+$/.test(cleanUserId) ? ' OR id = ?' : ''),
+            cleanUserId && /^\d+$/.test(cleanUserId) ? [finalEmail, finalUsername, parseInt(cleanUserId, 10)] : [finalEmail, finalUsername]
+        );
+
+        if (existingUsers.length > 0) {
+            return res.status(400).json({ error: 'Already registered with these details. Please sign in instead.' });
+        }
+
+        const hashedPassword = await bcrypt.hash(password, 10);
+            // Try inserting with custom userId if provided for USER role
+            if (targetRole === 'USER' && cleanUserId && /^\d+$/.test(cleanUserId)) {
+                try {
+                    const [resultWithId] = await db.query(
+                        'INSERT INTO users (id, full_name, email, password) VALUES (?, ?, ?, ?)',
+                        [parseInt(cleanUserId, 10), finalUsername, finalEmail, hashedPassword]
+                    );
+                    insertId = resultWithId.insertId || parseInt(cleanUserId, 10);
+                } catch (idErr) {
+                    console.warn('[AUTH] Could not insert user with specified ID, falling back to auto-increment:', idErr.message);
+                }
+            }
+
+            if (!insertId) {
+                const [defaultResult] = await db.query(
+                    'INSERT INTO users (full_name, email, password) VALUES (?, ?, ?)',
+                    [finalUsername, finalEmail, hashedPassword]
+                );
+                insertId = defaultResult.insertId;
+            }
+
+        // Store role & userId mapping in MongoDB if available
+        try {
+            const mongo = await connectMongo();
+            try {
+                await mongo.collection('user_roles').updateOne(
+                    { email: finalEmail },
+                    { 
+                        $set: { 
+                            email: finalEmail, 
+                            username: finalUsername, 
+                            userId: cleanUserId || insertId, 
+                            role: targetRole, 
+                            updatedAt: new Date() 
+                        } 
+                    },
+                    { upsert: true }
+                );
+            } catch (mongoErr) {
+                console.warn("Could not save to user_roles collection. Storing role inside kf_vendor instead.", mongoErr.message);
+                await mongo.collection('kf_vendor').updateOne(
+                    { email: finalEmail, RECORD_TYPE: 'USER_ROLE' },
+                    { 
+                        $set: { 
+                            email: finalEmail, 
+                            username: finalUsername, 
+                            userId: cleanUserId || insertId, 
+                            RECORD_TYPE: 'USER_ROLE', 
+                            role: targetRole, 
+                            updatedAt: new Date() 
+                        } 
+                    },
+                    { upsert: true }
+                );
+            }
+
+            // If registering as expert, create detailed record in MongoDB kf_vendor
+            if (targetRole === 'EXPERT') {
+                await mongo.collection('kf_vendor').insertOne({
+                    RECORD_TYPE: 'EXPERT',
+                    email: finalEmail,
+                    username: finalUsername,
+                    name: finalUsername,
+                    experience_years: parseInt(experienceYears) || 0,
+                    onboarding_status: parseInt(experienceYears) >= 5 ? 'VERIFICATION_PENDING' : 'ONBOARDING_IN_PROGRESS',
+                    implementation_count: 0,
+                    avg_time: 'N/A',
+                    billing_info: 'N/A',
+                    projects_summary: '',
+                    certifications: [],
+                    portfolio_projects: [],
+                    onboarding_progress: {
+                        online_test: { status: 'NOT_STARTED' },
+                        machine_test: { status: 'LOCKED' },
+                        dummy_projects: []
+                    },
+                    createdAt: new Date()
+                });
+            }
+        } catch (mongoErr) {
+            console.warn('[AUTH] MongoDB sync skipped (running in MySQL mode):', mongoErr.message);
+        }
+
+        const token = jwt.sign({ 
+            id: insertId, 
+            email: finalEmail, 
+            role: targetRole, 
+            username: finalUsername, 
+            userId: cleanUserId || insertId 
+        }, JWT_SECRET);
+
+        res.json({
+            success: true,
+            token,
+            role: targetRole,
+            user: { 
+                id: insertId, 
+                name: finalUsername, 
+                username: finalUsername, 
+                email: finalEmail, 
+                userId: cleanUserId || insertId 
+            },
+            userId: cleanUserId || insertId
+        });
     } catch (error) {
-        console.error(error);
-        if (error.code === 'ER_DUP_ENTRY') return res.status(400).json({ error: 'Email already exists' });
+        console.error('[AUTH] Registration error:', error);
+        if (error.code === 'ER_DUP_ENTRY') return res.status(400).json({ error: 'Username or email already exists' });
         res.status(500).json({ error: 'Registration failed' });
     }
 });
@@ -378,22 +527,61 @@ const tryClientLogin = async (identifier, password) => {
 const tryUserLogin = async (identifier, password, requestedRole) => {
     try {
         const cleanId = String(identifier || '').trim();
-        const [rows] = await db.query('SELECT * FROM users WHERE LOWER(email) = LOWER(?)', [cleanId]);
+        const isNum = /^\d+$/.test(cleanId);
+        let user = null;
+
+        // 1. Query MySQL users table by email, full_name (username), or numeric ID
+        let query = 'SELECT * FROM users WHERE LOWER(email) = LOWER(?) OR LOWER(full_name) = LOWER(?)';
+        let params = [cleanId, cleanId];
+        if (isNum) {
+            query += ' OR id = ?';
+            params.push(parseInt(cleanId, 10));
+        }
+
+        const [rows] = await db.query(query, params);
         if (rows.length > 0) {
-            const user = rows[0];
+            user = rows[0];
+        } else {
+            // 2. Check MongoDB user_roles by username, userId, or email
+            try {
+                const mongo = await connectMongo();
+                const orConditions = [
+                    { username: cleanId },
+                    { userId: cleanId },
+                    { email: cleanId }
+                ];
+                if (isNum) orConditions.push({ userId: parseInt(cleanId, 10) });
+
+                const mapped = await mongo.collection('user_roles').findOne({ $or: orConditions });
+                if (mapped && mapped.email) {
+                    const [mappedRows] = await db.query('SELECT * FROM users WHERE LOWER(email) = LOWER(?)', [mapped.email.toLowerCase()]);
+                    if (mappedRows.length > 0) user = mappedRows[0];
+                }
+            } catch (mErr) {
+                console.error('[AUTH] Mongo user lookup error:', mErr.message);
+            }
+        }
+
+        if (user) {
             let dbRole = 'USER';
             try {
                 const mongo = await connectMongo();
                 let roleMapping = null;
                 try {
-                    roleMapping = await mongo.collection('user_roles').findOne({ email: cleanId });
+                    roleMapping = await mongo.collection('user_roles').findOne({
+                        $or: [
+                            { email: user.email },
+                            { username: cleanId },
+                            { userId: cleanId }
+                        ]
+                    });
                 } catch (e) {
-                    roleMapping = await mongo.collection('kf_vendor').findOne({ email: cleanId, RECORD_TYPE: 'USER_ROLE' });
+                    roleMapping = await mongo.collection('kf_vendor').findOne({ email: user.email, RECORD_TYPE: 'USER_ROLE' });
                 }
-                if (roleMapping) {
+                if (roleMapping && roleMapping.role) {
                     dbRole = roleMapping.role;
                 } else {
-                    const expertInMongo = await mongo.collection('kf_vendor').findOne({ email: cleanId, RECORD_TYPE: 'EXPERT' });
+                    const expertInMongo = await mongo.collection('kf_vendor').findOne({ email: user.email, RECORD_TYPE: 'EXPERT' });
                     if (expertInMongo) dbRole = 'EXPERT';
                 }
             } catch (mongoErr) {
@@ -409,12 +597,12 @@ const tryUserLogin = async (identifier, password, requestedRole) => {
             }
             if (validPass) {
                 const role = (requestedRole && (requestedRole === dbRole || requestedRole === 'USER')) ? requestedRole : dbRole;
-                const token = jwt.sign({ id: user.id, email: user.email, role: role }, JWT_SECRET);
+                const token = jwt.sign({ id: user.id, email: user.email, role: role, username: user.full_name }, JWT_SECRET);
                 logAgentUsage({ employeeId: user.id, activityDescription: `${role} Login` });
                 return {
                     token,
                     role: role,
-                    user: { name: user.full_name, email: user.email }
+                    user: { id: user.id, name: user.full_name, email: user.email, username: user.full_name }
                 };
             }
         }
@@ -428,10 +616,17 @@ const tryPmoLogin = async (identifier, password, requestedRole) => {
     if (!db_pmo) return null;
     try {
         const cleanId = String(identifier || '').trim();
-        const [pmoRows] = await db_pmo.query(
-            'SELECT * FROM EMPLOY_REGISTRATION WHERE (LOWER(EMAIL) = LOWER(?) OR LOWER(USERNAME) = LOWER(?)) AND (STATUS = ? OR STATUS = ?)',
-            [cleanId, cleanId, 'Active', 'ACTIVE']
-        );
+        const isNum = /^\d+$/.test(cleanId);
+        let query = 'SELECT * FROM EMPLOY_REGISTRATION WHERE (LOWER(EMAIL) = LOWER(?) OR LOWER(USERNAME) = LOWER(?)';
+        let params = [cleanId, cleanId];
+        if (isNum) {
+            query += ' OR EMPID = ?';
+            params.push(parseInt(cleanId, 10));
+        }
+        query += ') AND (STATUS = ? OR STATUS = ?)';
+        params.push('Active', 'ACTIVE');
+
+        const [pmoRows] = await db_pmo.query(query, params);
         if (pmoRows.length > 0) {
             const pmoUser = pmoRows[0];
             if (password === pmoUser.PASSWORD) {
@@ -446,7 +641,7 @@ const tryPmoLogin = async (identifier, password, requestedRole) => {
                 return {
                     token,
                     role: role,
-                    user: { name: pmoUser.EMPNAME, email: pmoUser.EMAIL }
+                    user: { id: pmoUser.EMPID, name: pmoUser.EMPNAME, email: pmoUser.EMAIL, username: pmoUser.USERNAME }
                 };
             }
         }

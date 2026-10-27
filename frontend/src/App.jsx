@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { BrowserRouter as Router, Routes, Route, Link, NavLink, Navigate } from 'react-router-dom'
-import { LayoutDashboard, ShoppingCart, BookOpen, Calculator, BrainCircuit, LogIn, UserCircle, LogOut, ShieldCheck, Users, Activity, Radio, RefreshCw, Zap, Cpu, Globe, Award, Sparkles, CheckCircle2 } from 'lucide-react'
+import { LayoutDashboard, ShoppingCart, BookOpen, Calculator, BrainCircuit, LogIn, UserCircle, LogOut, ShieldCheck, Users, Activity, Radio, RefreshCw, Zap, Cpu, Globe, Award, Sparkles, CheckCircle2, UserPlus } from 'lucide-react'
 import Marketplace from './pages/Marketplace'
 import CaseStudies from './pages/CaseStudies'
 import FreeApps from './pages/FreeApps'
@@ -357,7 +357,7 @@ function App() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-main)', fontSize: '14px' }}>
                 <UserCircle size={20} color="var(--primary)" />
-                <span style={{ fontWeight: '600' }}>{auth.user?.name}</span>
+                <span style={{ fontWeight: '600' }}>{auth.user?.username || auth.user?.name}</span>
                 {auth.role === 'CLIENT' && (
                   <span style={{ fontSize: '11px', background: 'rgba(99, 102, 241, 0.2)', border: '1px solid rgba(99, 102, 241, 0.4)', color: '#a5b4fc', padding: '2px 8px', borderRadius: '12px', fontWeight: '700' }}>
                     CLIENT {auth.user?.clientId ? `• ${auth.user.clientId}` : ''}
@@ -379,9 +379,14 @@ function App() {
               </button>
             </div>
           ) : (
-            <Link to="/login" className="nav-link" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <LogIn size={18} /> Login
-            </Link>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <Link to="/register" className="nav-link" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <UserPlus size={17} /> Register
+              </Link>
+              <Link to="/login" className="nav-link" style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(99, 102, 241, 0.15)', border: '1px solid rgba(99, 102, 241, 0.3)', borderRadius: '8px', padding: '6px 14px', color: '#c7d2fe' }}>
+                <LogIn size={17} /> Login
+              </Link>
+            </div>
           )}
         </div>
       </nav>
@@ -415,7 +420,7 @@ function App() {
 
       <footer style={{ padding: '60px 20px', textAlign: 'center', borderTop: '1px solid var(--glass-border)', marginTop: '80px', color: 'var(--text-muted)' }}>
         <div className="logo" style={{ marginBottom: '20px' }}>AgentVise</div>
-        <p>© 2026 i3techno AI Agent Platform. All rights reserved.</p>
+        <p>© 2026 MyBlocks AI Agent Platform. All rights reserved.</p>
       </footer>
     </Router>
   )

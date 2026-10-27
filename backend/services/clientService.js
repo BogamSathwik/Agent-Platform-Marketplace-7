@@ -68,9 +68,46 @@ const findClientByIdentifier = (identifier) => {
     const cleanId = String(identifier).trim().toLowerCase();
     const clients = readClientsStore();
     return clients.find(c =>
-        c.clientId.toLowerCase() === cleanId ||
-        c.contactEmail.toLowerCase() === cleanId
+        (c.clientId && c.clientId.toLowerCase() === cleanId) ||
+        (c.contactEmail && c.contactEmail.toLowerCase() === cleanId) ||
+        (c.username && c.username.toLowerCase() === cleanId) ||
+        (c.companyName && c.companyName.toLowerCase() === cleanId)
     );
+};
+
+const registerClient = async ({ clientId, username, companyName, contactEmail, password, industry }) => {
+    const clients = readClientsStore();
+    const cleanEmail = (contactEmail || '').trim().toLowerCase();
+    const cleanUsername = (username || '').trim().toLowerCase();
+    const cleanClientId = (clientId || `CLI-${Math.floor(1000 + Math.random() * 9000)}`).trim();
+
+    // Check for duplicate
+    const existing = clients.find(c =>
+        (cleanEmail && c.contactEmail && c.contactEmail.toLowerCase() === cleanEmail) ||
+        (cleanUsername && c.username && c.username.toLowerCase() === cleanUsername) ||
+        (c.clientId && c.clientId.toLowerCase() === cleanClientId.toLowerCase())
+    );
+    if (existing) {
+        return { success: false, error: 'Client with this email/username/ID already exists' };
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const newClient = {
+        id: clients.length ? Math.max(...clients.map(c => c.id || 0)) + 1 : 1,
+        clientId: cleanClientId,
+        username: username || cleanClientId,
+        companyName: companyName || username || cleanClientId,
+        contactEmail: contactEmail || `${cleanUsername || cleanClientId.toLowerCase()}@client.local`,
+        passwordHash,
+        plainPassword: password,
+        industry: industry || 'Technology & Innovation',
+        requestedAgents: [],
+        createdAt: new Date().toISOString()
+    };
+
+    clients.push(newClient);
+    writeClientsStore(clients);
+    return { success: true, client: newClient };
 };
 
 const verifyClientPassword = async (client, password) => {
@@ -125,6 +162,7 @@ const getClientProfile = (clientId) => {
 
 module.exports = {
     findClientByIdentifier,
+    registerClient,
     verifyClientPassword,
     requestAgentForClient,
     getClientProfile,

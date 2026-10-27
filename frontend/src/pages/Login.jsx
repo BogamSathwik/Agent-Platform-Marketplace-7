@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { LogIn, Shield, Building2, User, Sparkles, CheckCircle2 } from 'lucide-react'
+import { LogIn, Shield, Building2, User, Sparkles, CheckCircle2, UserPlus } from 'lucide-react'
 import API_BASE_URL from '../config/api'
 
 const Login = ({ onLogin }) => {
@@ -45,25 +45,25 @@ const Login = ({ onLogin }) => {
                 return {
                     label: 'Admin Username',
                     placeholder: 'e.g. tester_admin or admin_test',
-                    hint: 'Verified against MySQL admins table'
+                    hint: 'Verified against admins table'
                 }
             case 'CLIENT':
                 return {
-                    label: 'Client ID or Email',
-                    placeholder: 'e.g. CLI-1001 or contact@apexlogistics.com',
-                    hint: 'Outside client access to explore marketplace agents'
+                    label: 'Client ID, Username, or Email',
+                    placeholder: 'e.g. CLI-1001, contact@apexlogistics.com, or username',
+                    hint: 'Marketplace access'
                 }
             case 'EXPERT':
                 return {
-                    label: 'Expert Email',
-                    placeholder: 'e.g. expert@company.com',
+                    label: 'Expert Username or Email',
+                    placeholder: 'e.g. expert@company.com or username',
                     hint: 'Access expert console & reviews'
                 }
             default:
                 return {
-                    label: 'Email Address / Username',
-                    placeholder: 'e.g. test@example.com',
-                    hint: 'Platform internal user access'
+                    label: 'Username, User ID, or Email',
+                    placeholder: 'e.g. 1690, test@example.com, or username',
+                    hint: 'Login with User ID, username, or email'
                 }
         }
     }
@@ -82,6 +82,20 @@ const Login = ({ onLogin }) => {
             })
             const data = await response.json()
             if (response.ok) {
+                // Prompt browser to save credentials via W3C Credential Management API
+                if (window.PasswordCredential && navigator.credentials && navigator.credentials.store) {
+                    try {
+                        const cred = new window.PasswordCredential({
+                            id: email.trim(),
+                            password: password,
+                            name: (data.user && (data.user.username || data.user.name)) || email.trim()
+                        });
+                        await navigator.credentials.store(cred).catch(() => {});
+                    } catch (cErr) {
+                        // Silently handle if browser restricts
+                    }
+                }
+
                 localStorage.setItem('token', data.token)
                 localStorage.setItem('user', JSON.stringify(data.user))
                 localStorage.setItem('role', data.role)
@@ -108,13 +122,59 @@ const Login = ({ onLogin }) => {
 
     return (
         <div className="container" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '80vh' }}>
-            <div className="glass-card" style={{ padding: '40px', width: '100%', maxWidth: '440px', border: '1px solid rgba(255, 255, 255, 0.12)' }}>
-                <div style={{ textAlign: 'center', marginBottom: '25px' }}>
-                    <div style={{ width: '56px', height: '56px', borderRadius: '16px', background: 'rgba(99, 102, 241, 0.15)', border: '1px solid rgba(99, 102, 241, 0.3)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: '14px' }}>
-                        <LogIn size={28} color="var(--primary)" />
+            <div className="glass-card" style={{ padding: '36px', width: '100%', maxWidth: '440px', border: '1px solid rgba(255, 255, 255, 0.12)' }}>
+                {/* Top Navigation: Sign In / Register */}
+                <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', background: 'rgba(15, 23, 42, 0.6)', padding: '4px', borderRadius: '10px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                    <button
+                        type="button"
+                        style={{
+                            flex: 1,
+                            padding: '9px',
+                            borderRadius: '8px',
+                            border: 'none',
+                            background: 'var(--primary)',
+                            color: '#fff',
+                            fontWeight: '700',
+                            fontSize: '13px',
+                            cursor: 'default',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '6px'
+                        }}
+                    >
+                        <LogIn size={15} /> Sign In
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => navigate('/register')}
+                        style={{
+                            flex: 1,
+                            padding: '9px',
+                            borderRadius: '8px',
+                            border: 'none',
+                            background: 'transparent',
+                            color: 'var(--text-muted)',
+                            fontWeight: '600',
+                            fontSize: '13px',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '6px',
+                            transition: 'all 0.2s'
+                        }}
+                    >
+                        <UserPlus size={15} /> Register / Sign Up
+                    </button>
+                </div>
+
+                <div style={{ textAlign: 'center', marginBottom: '22px' }}>
+                    <div style={{ width: '52px', height: '52px', borderRadius: '16px', background: 'rgba(99, 102, 241, 0.15)', border: '1px solid rgba(99, 102, 241, 0.3)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: '12px' }}>
+                        <LogIn size={26} color="var(--primary)" />
                     </div>
-                    <h2 style={{ margin: 0, fontSize: '24px', fontWeight: '800' }}>Portal Login</h2>
-                    <p style={{ color: 'var(--text-muted)', fontSize: '13px', marginTop: '6px' }}>Select your account role to continue</p>
+                    <h2 style={{ margin: 0, fontSize: '22px', fontWeight: '800' }}>Portal Login</h2>
+                    <p style={{ color: 'var(--text-muted)', fontSize: '13px', marginTop: '5px' }}>Select your account role to continue</p>
                 </div>
 
                 {/* Role Switcher Tabs */}
@@ -162,14 +222,16 @@ const Login = ({ onLogin }) => {
                     </div>
                 )}
 
-                <form onSubmit={handleSubmit}>
+                <form id="login-form" name="loginForm" method="post" action="#" onSubmit={handleSubmit}>
                     <div style={{ marginBottom: '20px' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <label className="stat-label" style={{ fontSize: '12px', fontWeight: '600' }}>{fieldInfo.label}</label>
+                            <label htmlFor="username" className="stat-label" style={{ fontSize: '12px', fontWeight: '600' }}>{fieldInfo.label}</label>
                             <span style={{ fontSize: '11px', color: '#94a3b8' }}>{fieldInfo.hint}</span>
                         </div>
                         <input
                             type="text"
+                            id="username"
+                            name="username"
                             className="glass-card"
                             style={{ width: '100%', padding: '12px 14px', background: 'rgba(15, 23, 42, 0.6)', border: '1px solid rgba(255, 255, 255, 0.12)', color: 'white', marginTop: '8px', borderRadius: '10px', fontSize: '14px' }}
                             value={email}
@@ -180,9 +242,11 @@ const Login = ({ onLogin }) => {
                         />
                     </div>
                     <div style={{ marginBottom: '24px' }}>
-                        <label className="stat-label" style={{ fontSize: '12px', fontWeight: '600' }}>Password</label>
+                        <label htmlFor="password" className="stat-label" style={{ fontSize: '12px', fontWeight: '600' }}>Password</label>
                         <input
                             type="password"
+                            id="password"
+                            name="password"
                             className="glass-card"
                             style={{ width: '100%', padding: '12px 14px', background: 'rgba(15, 23, 42, 0.6)', border: '1px solid rgba(255, 255, 255, 0.12)', color: 'white', marginTop: '8px', borderRadius: '10px', fontSize: '14px' }}
                             value={password}
@@ -195,11 +259,38 @@ const Login = ({ onLogin }) => {
 
                     <button
                         type="submit"
+                        id="login-submit"
                         className="btn-primary"
                         style={{ width: '100%', padding: '13px', borderRadius: '10px', fontWeight: '700', fontSize: '14px' }}
                         disabled={loading}
                     >
                         {loading ? 'Verifying...' : `Sign In as ${loginRole}`}
+                    </button>
+
+                    {/* Prominent Register Button directly in Login section */}
+                    <button
+                        type="button"
+                        onClick={() => navigate('/register')}
+                        style={{
+                            width: '100%',
+                            marginTop: '10px',
+                            padding: '11px',
+                            borderRadius: '10px',
+                            background: 'rgba(99, 102, 241, 0.1)',
+                            border: '1px solid rgba(99, 102, 241, 0.3)',
+                            color: '#e0e7ff',
+                            fontWeight: '600',
+                            fontSize: '13px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '8px',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s'
+                        }}
+                    >
+                        <UserPlus size={16} color="var(--primary)" />
+                        First time? Register New Account
                     </button>
                 </form>
 
