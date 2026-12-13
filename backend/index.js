@@ -3603,6 +3603,9 @@ const initDbAndStart = async () => {
 let server;
 
 initDbAndStart().then(() => {
+    if (process.env.VERCEL) {
+        return;
+    }
     const HOSTNAME = os.hostname().toUpperCase();
 
     // Check if running on local/development machine or production
@@ -3671,4 +3674,6 @@ initDbAndStart().then(() => {
         });
     }
 });
+
+module.exports = app;
 
